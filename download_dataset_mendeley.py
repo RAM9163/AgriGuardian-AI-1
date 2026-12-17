@@ -1,53 +1,124 @@
-# download_dataset_mendeley.py
+
 import requests
 import zipfile
-import os
+from pathlib import Path
 from tqdm import tqdm
 
-print("="*60)
-print("🌿 Downloading Complete PlantVillage Dataset from Mendeley")
-print("="*60)
+# Project paths
+PROJECT_DIR = Path(__file__).resolve().parent
+DATASET_DIR = PROJECT_DIR / "dataset" / "plantdisease"
+ZIP_PATH = PROJECT_DIR / "plantvillage.zip"
+TEMP_PATH = PROJECT_DIR / "plantvillage.zip.part"
 
-# Mendeley URL for the complete PlantVillage dataset (official source)
-url = "https://data.mendeley.com/public-files/datasets/tywbtsjrjv/files/33f8f6c9-4dc9-4378-a964-ea5a2d074a42/file_downloaded"
+# Verified PlantVillage download URL
+URL = (
+    "https://data.mendeley.com/public-files/datasets/"
+    "tywbtsjrjv/files/"
+    "d5652a28-c1d8-4b76-97f3-72fb80f94efc/file_downloaded"
+)
 
-print("\n📥 Downloading dataset (815 MB)...")
-print("This may take 5-15 minutes depending on your internet speed.\n")
+EXPECTED_CLASSES = 38
 
-# Download with progress bar
-response = requests.get(url, stream=True)
-total_size = int(response.headers.get('content-length', 0))
+def download_dataset():
+    print("=" * 60)
+    print("Downloading PlantVillage Dataset")
+    print("=" * 60)
 
-with open('plantvillage.zip', 'wb') as file:
-    with tqdm(total=total_size, unit='B', unit_scale=True, desc="Downloading") as pbar:
-        for data in response.iter_content(chunk_size=1024):
-            file.write(data)
-            pbar.update(len(data))
+    if DATASET_DIR.exists():
+        existing_classes = list(DATASET_DIR.rglob("*.jpg"))
+        if existing_classes:
+            print("Dataset files already exist. Check before downloading again.")
+            return
 
-print("\n📦 Extracting files...")
+    try:
+        with requests.get(URL, stream=True, timeout=(30, 120)) as response:
+            response.raise_for_status()
 
-# Create target directory
-os.makedirs('dataset/plantdisease', exist_ok=True)
+            total_size = int(response.headers.get("content-length", 0))
 
-# Extract the zip file
-with zipfile.ZipFile('plantvillage.zip', 'r') as zip_ref:
-    zip_ref.extractall('dataset/plantdisease/')
+            with open(TEMP_PATH, "wb") as file:
+                with tqdm(
+                    total=total_size or None,
+                    unit="B",
+                    unit_scale=True,
+                    desc="Downloading"
+                ) as progress:
+                    for chunk in response.iter_content(chunk_size=1024 * 1024):
+                        if chunk:
+                            file.write(chunk)
+                            progress.update(len(chunk))
 
-# Count the folders
-num_folders = len([f for f in os.listdir('dataset/plantdisease') 
-                   if os.path.isdir(os.path.join('dataset/plantdisease', f))])
+        TEMP_PATH.replace(ZIP_PATH)
+        print("\nDownload completed.")
 
-print(f"\n✅ Extraction complete! Found {num_folders} class folders.")
+    except Exception as error:
+        TEMP_PATH.unlink(missing_ok=True)
+        raise RuntimeError(f"Download failed: {error}")
 
-# Clean up
-os.remove('plantvillage.zip')
-print("🧹 Cleaned up temporary zip file.")
+def extract_dataset():
+    print("\nValidating ZIP file...")
 
-print("\n" + "="*60)
-print("🎯 DATASET READY FOR TRAINING!")
-print("="*60)
-print(f"\n📍 Location: D:\\krishimitra-ai\\dataset\\plantdisease\\")
-print(f"📊 Total classes: {num_folders} (should be 38)")
-print("\n🚀 Next step: Run your training script")
-print("cd notebooks")
-print("python train_model.py")
+    if not ZIP_PATH.exists():
+        raise FileNotFoundError("Dataset ZIP file not found.")
+
+    if not zipfile.is_zipfile(ZIP_PATH):
+        raise ValueError("Downloaded file is not a valid ZIP archive.")
+
+    DATASET_DIR.mkdir(parents=True, exist_ok=True)
+
+    print("Extracting dataset...")
+
+    with zipfile.ZipFile(ZIP_PATH, "r") as archive:
+        bad_file = archive.testzip()
+
+        if bad_file:
+            raise ValueError(f"Corrupted ZIP member: {bad_file}")
+
+        # Prevent ZIP path traversal
+        destination = DATASET_DIR.resolve()
+
+        for member in archive.infolist():
+            target = (DATASET_DIR / member.filename).resolve()
+
+            if not target.is_relative_to(destination):
+                raise ValueError("Unsafe ZIP file path detected.")
+
+        archive.extractall(DATASET_DIR)
+
+    # Locate the actual 38-class directory
+    expected_root = (
+        DATASET_DIR /
+        "Plant_leave_diseases_dataset_without_augmentation"
+    )
+
+    if expected_root.exists():
+        class_root = expected_root
+    else:
+        class_root = DATASET_DIR
+
+    class_folders = [
+        folder for folder in class_root.iterdir()
+        if folder.is_dir()
+    ]
+
+    image_count = sum(
+        1 for extension in ("*.jpg", "*.JPG", "*.jpeg", "*.png")
+        for _ in class_root.rglob(extension)
+    )
+
+    print("\nExtraction completed.")
+    print(f"Class folders found: {len(class_folders)}")
+    print(f"Images found: {image_count}")
+    print(f"Dataset location: {class_root}")
+
+    if len(class_folders) != EXPECTED_CLASSES:
+        print("WARNING: Expected 38 class folders.")
+        print("Check the extracted folder structure before training.")
+    else:
+        print("All 38 class folders found successfully.")
+
+    print("\nZIP file retained for backup:", ZIP_PATH)
+
+if __name__ == "__main__":
+    download_dataset()
+    extract_dataset()

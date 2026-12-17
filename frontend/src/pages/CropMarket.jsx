@@ -1,378 +1,225 @@
-// Crop market page
-import React, { useState, useEffect } from "react";
+import React, { useEffect, useState } from "react";
 import toast from "react-hot-toast";
+import { useDistrict } from "../context/DistrictContext";
+import { useLanguage } from "../context/LanguageContext";
+import { getMarketPrices } from "../api/marketAPI";
 import "./CropMarket.css";
-
-const API_BASE_URL = "http://localhost:8000/api";
+import "./AgriguardianPages.css";
 
 function CropMarket() {
+  const { districts, selectedDistrict, setSelectedDistrict } = useDistrict();
+  const { t } = useLanguage();
+  const [scopeAllDistricts, setScopeAllDistricts] = useState(false);
   const [markets, setMarkets] = useState([]);
+  const [summary, setSummary] = useState(null);
+  const [meta, setMeta] = useState({ data_mode: "", source: "" });
   const [loading, setLoading] = useState(true);
-  const [searchInput, setSearchInput] = useState(""); // For input field
-  const [searchTerm, setSearchTerm] = useState(""); // For actual filtering
-  const [selectedCategory, setSelectedCategory] = useState("All");
-  const [categories, setCategories] = useState(["All"]);
+  const [searchInput, setSearchInput] = useState("");
   const [sortBy, setSortBy] = useState("crop");
-  const [marketSummary, setMarketSummary] = useState(null);
 
-  useEffect(() => {
-    fetchMarketPrices();
-  }, []);
-
-  const fetchMarketPrices = async () => {
+  const loadPrices = async (districtFilter, commodityFilter = searchInput, sortField = sortBy) => {
+    setLoading(true);
     try {
-      setLoading(true);
-      const response = await fetch(`${API_BASE_URL}/market/`);
-      
-      if (!response.ok) {
-        throw new Error("Failed to fetch market prices");
-      }
-
-      const data = await response.json();
-      
+      const data = await getMarketPrices({
+        district: districtFilter,
+        commodity: commodityFilter.trim(),
+        sortBy: sortField,
+      });
       setMarkets(data.prices || []);
-      setMarketSummary(data.summary || null);
-      
-      // Extract unique categories safely
-      const uniqueCategories = ["All", 
-        ...new Set(data.prices?.map(item => item.category).filter(Boolean) || [])
-      ];
-      setCategories(uniqueCategories);
-
-      toast.success("Market data loaded successfully!");
-
-    } catch (error) {
-      toast.error("Unable to load market prices");
-      console.error(error);
+      setSummary(data.summary || null);
+      setMeta({ data_mode: data.data_mode, source: data.source });
+    } catch (err) {
+      toast.error(err.response?.data?.detail || "Unable to load AP mandi prices");
     } finally {
       setLoading(false);
     }
   };
 
-  // Handle search
-  const handleSearch = () => {
-    setSearchTerm(searchInput);
-    if (searchInput.trim()) {
-      toast.success(`Searching for "${searchInput}"...`);
-    }
+  useEffect(() => {
+    loadPrices(scopeAllDistricts ? "" : selectedDistrict, searchInput, sortBy);
+  }, [selectedDistrict, scopeAllDistricts, sortBy]);
+
+  const handleSearch = (e) => {
+    e.preventDefault();
+    loadPrices(scopeAllDistricts ? "" : selectedDistrict, searchInput, sortBy);
   };
 
-  // Handle key press (Enter)
-  const handleKeyPress = (e) => {
-    if (e.key === "Enter") {
-      handleSearch();
-    }
-  };
-
-  // Clear search
-  const clearSearch = () => {
-    setSearchInput("");
-    setSearchTerm("");
-    toast.success("Search cleared");
-  };
-
-  // Safe filtering with null checks
-  const filteredMarkets = markets
-    .filter((item) => {
-      const matchesSearch = (item.crop || "")
-        .toLowerCase()
-        .includes((searchTerm || "").toLowerCase());
-      
-      const matchesCategory = selectedCategory === "All" || 
-        (item.category || "General") === selectedCategory;
-      
-      return matchesSearch && matchesCategory;
-    })
-    .sort((a, b) => {
-      if (sortBy === "price") {
-        return (b.price || 0) - (a.price || 0);
-      }
-      if (sortBy === "change") {
-        return Math.abs(b.change || 0) - Math.abs(a.change || 0);
-      }
-      return (a.crop || "").localeCompare(b.crop || "");
-    });
-
-  // Calculate max price for highlighting
-  const maxPrice = Math.max(...filteredMarkets.map(m => m.price || 0), 0);
-
-  // Format price in Indian Rupees
   const formatPrice = (price) => {
-    if (!price && price !== 0) return "N/A";
-    return new Intl.NumberFormat('en-IN', {
-      style: 'currency',
-      currency: 'INR',
-      minimumFractionDigits: 0,
-      maximumFractionDigits: 0
+    if (price == null) return "N/A";
+    return new Intl.NumberFormat("en-IN", {
+      style: "currency",
+      currency: "INR",
+      maximumFractionDigits: 0,
     }).format(price);
   };
 
-  // Get trend icon
-  const getTrendIcon = (change) => {
-    if (!change) return "➡️";
-    if (change > 0) return "📈";
-    if (change < 0) return "📉";
-    return "➡️";
-  };
-
-  // Get trend class
-  const getTrendClass = (change) => {
-    if (!change) return "";
-    if (change > 0) return "positive";
-    if (change < 0) return "negative";
-    return "";
-  };
-
-  // Generate stable unique key
-  const getUniqueKey = (item, index) => {
-    const cropPart = (item.crop || 'unknown').replace(/\s+/g, '-').toLowerCase();
-    const marketPart = (item.market || 'unknown').replace(/\s+/g, '-').toLowerCase();
-    return `${cropPart}-${marketPart}-${index}`;
-  };
-
-  if (loading) {
-    return (
-      <div className="market-loading">
-        <div className="spinner"></div>
-        <p>Fetching live mandi prices from across India...</p>
-        <div className="loading-skeleton">
-          {[1,2,3,4,5].map(i => (
-            <div key={`skeleton-${i}`} className="skeleton-row"></div>
-          ))}
-        </div>
-      </div>
-    );
-  }
+  const maxPrice = Math.max(...markets.map((m) => m.price || 0), 0);
 
   return (
     <div className="market-page">
+      <div className="ag-header" style={{ maxWidth: "1200px", margin: "0 auto 1.5rem" }}>
+        <div>
+          <h1>{t("mkt_title")}</h1>
+          <p className="ag-subtitle">{t("mkt_sub")}</p>
+        </div>
 
-      {/* Header Section */}
-      <div className="market-header">
-        <h1>💰 Crop Market Prices</h1>
-        <p>Live mandi prices to help farmers sell at the best rate</p>
+        <div className="ag-district-bar">
+          <span>📍 District:</span>
+          <select
+            value={scopeAllDistricts ? "ALL" : selectedDistrict}
+            onChange={(e) => {
+              if (e.target.value === "ALL") {
+                setScopeAllDistricts(true);
+              } else {
+                setScopeAllDistricts(false);
+                setSelectedDistrict(e.target.value);
+              }
+            }}
+          >
+            <option value="ALL">All Andhra Pradesh Districts</option>
+            {districts.map((d) => (
+              <option key={d.name} value={d.name}>{d.name}</option>
+            ))}
+          </select>
+        </div>
       </div>
 
-      {/* Market Summary Cards */}
-      {marketSummary && (
+      {summary && (
         <div className="market-summary">
           <div className="summary-card">
-            <span className="summary-label">Average Price</span>
-            <span className="summary-value">{formatPrice(marketSummary.average_price)}</span>
+            <span className="summary-label">Average Modal Price</span>
+            <span className="summary-value">{formatPrice(summary.average_price)}</span>
           </div>
           <div className="summary-card">
-            <span className="summary-label">Highest Price</span>
-            <span className="summary-value">{formatPrice(marketSummary.highest_price)}</span>
+            <span className="summary-label">Highest Modal Price</span>
+            <span className="summary-value">{formatPrice(summary.highest_price)}</span>
           </div>
           <div className="summary-card">
-            <span className="summary-label">Lowest Price</span>
-            <span className="summary-value">{formatPrice(marketSummary.lowest_price)}</span>
+            <span className="summary-label">APMC Mandis</span>
+            <span className="summary-value">{summary.total_mandis ?? 0}</span>
           </div>
           <div className="summary-card">
-            <span className="summary-label">Total Crops</span>
+            <span className="summary-label">Commodities Listed</span>
             <span className="summary-value">{markets.length}</span>
           </div>
         </div>
       )}
 
-      {/* Search and Filter Bar */}
       <div className="market-controls">
-        <div className="market-search-group">
-          <div className="market-search">
-            <input
-              type="text"
-              placeholder="🔍 Search crop (e.g., Wheat, Tomato, Rice)"
-              value={searchInput}
-              onChange={(e) => setSearchInput(e.target.value)}
-              onKeyPress={handleKeyPress}
-              className="search-input"
-            />
-            <button 
-              onClick={handleSearch} 
-              className="btn btn-primary search-btn"
+        <form onSubmit={handleSearch} className="market-search" style={{ flex: 1 }}>
+          <input
+            type="text"
+            placeholder="🔍 Search commodity (e.g., Paddy, Cotton, Groundnut, Tomato)"
+            value={searchInput}
+            onChange={(e) => setSearchInput(e.target.value)}
+            className="search-input"
+          />
+          <button type="submit" className="btn btn-primary search-btn">{t("mkt_search")}</button>
+          {searchInput && (
+            <button
+              type="button"
+              className="btn btn-outline clear-btn"
+              onClick={() => {
+                setSearchInput("");
+                loadPrices(scopeAllDistricts ? "" : selectedDistrict, "", sortBy);
+              }}
             >
-              Search
+              ✕
             </button>
-            {searchTerm && (
-              <button 
-                onClick={clearSearch} 
-                className="btn btn-outline clear-btn"
-                title="Clear search"
-              >
-                ✕
-              </button>
-            )}
-          </div>
-          {searchTerm && (
-            <div className="search-active">
-              Showing results for: <strong>"{searchTerm}"</strong>
-            </div>
           )}
-        </div>
+        </form>
 
         <div className="market-filters">
-          <select 
-            value={selectedCategory} 
-            onChange={(e) => setSelectedCategory(e.target.value)}
-            className="filter-select"
-          >
-            {categories.map(cat => (
-              <option key={`cat-${cat}`} value={cat}>{cat}</option>
-            ))}
-          </select>
-
-          <select 
-            value={sortBy} 
-            onChange={(e) => setSortBy(e.target.value)}
-            className="filter-select"
-          >
-            <option value="crop">Sort by Crop Name</option>
+          <select value={sortBy} onChange={(e) => setSortBy(e.target.value)} className="filter-select">
+            <option value="crop">Sort by Commodity</option>
             <option value="price">Sort by Price (High to Low)</option>
-            <option value="change">Sort by Price Change</option>
           </select>
-
-          <button onClick={fetchMarketPrices} className="btn btn-outline refresh-btn" title="Refresh prices">
+          <button
+            type="button"
+            className="btn btn-outline refresh-btn"
+            onClick={() => loadPrices(scopeAllDistricts ? "" : selectedDistrict, searchInput, sortBy)}
+          >
             🔄 Refresh
           </button>
         </div>
       </div>
 
-      {/* Results Count */}
-      <div className="results-count">
-        Found <strong>{filteredMarkets.length}</strong> crop{filteredMarkets.length !== 1 ? 's' : ''}
-        {searchTerm && <span> matching "<strong>{searchTerm}</strong>"</span>}
-        {selectedCategory !== "All" && <span> in category <strong>{selectedCategory}</strong></span>}
-      </div>
+      {markets.length > 0 && (
+        <p className="results-count" style={{ fontSize: "0.85rem" }}>
+          Showing <strong>{markets.length}</strong> Andhra Pradesh APMC mandi records
+        </p>
+      )}
 
-      {/* Market Table */}
-      <div className="market-table-container">
-        <table className="market-table">
-          <thead>
-            <tr>
-              <th>Crop</th>
-              <th>Category</th>
-              <th>Mandi</th>
-              <th>State</th>
-              <th>Price (per quintal)</th>
-              <th>Change</th>
-              <th>Trend</th>
-            </tr>
-          </thead>
-
-          <tbody>
-            {filteredMarkets.length > 0 ? (
-              filteredMarkets.map((item, index) => {
-                const isBestPrice = item.price === maxPrice && maxPrice > 0;
-                
-                return (
-                  <tr 
-                    key={getUniqueKey(item, index)}
-                    className={`
-                      ${item.trend === 'up' ? 'price-up' : item.trend === 'down' ? 'price-down' : ''}
-                      ${isBestPrice ? 'best-price-row' : ''}
-                    `}
-                  >
-                    <td>
-                      <strong>{item.crop || "Unknown"}</strong>
-                      {isBestPrice && <span className="best-price-badge" title="Best price today">👑</span>}
-                    </td>
-                    <td>{item.category || "General"}</td>
-                    <td>{item.market || "N/A"}</td>
-                    <td>{item.state || "N/A"}</td>
-                    <td className={`price-column ${isBestPrice ? 'best-price' : ''}`}>
-                      {formatPrice(item.price)}
-                      {isBestPrice && <small className="best-price-label"> Best</small>}
-                    </td>
-                    <td className={`change-column ${getTrendClass(item.change)}`}>
-                      {item.change > 0 ? '+' : ''}{item.change || 0}%
-                    </td>
-                    <td className="trend-column">
-                      {getTrendIcon(item.change)} {item.trend || 'stable'}
-                    </td>
-                  </tr>
-                );
-              })
-            ) : (
+      {loading ? (
+        <div className="market-loading">
+          <div className="spinner"></div>
+          <p>Loading Andhra Pradesh APMC mandi prices...</p>
+        </div>
+      ) : (
+        <div className="market-table-container">
+          <table className="market-table">
+            <thead>
               <tr>
-                <td colSpan="7" className="no-data-message">
-                  <div className="no-data-content">
-                    <span className="no-data-icon">🔍</span>
-                    <p>No crops found matching your criteria</p>
-                    <button onClick={clearSearch} className="btn btn-primary btn-small">
-                      Clear Search
-                    </button>
-                  </div>
-                </td>
+                <th>Commodity</th>
+                <th>Variety</th>
+                <th>APMC Mandi</th>
+                <th>District (AP)</th>
+                <th>Arrival Date</th>
+                <th>Min – Max (₹/qtl)</th>
+                <th>Modal Price (₹/qtl)</th>
+                <th>vs GoI MSP</th>
               </tr>
-            )}
-          </tbody>
-        </table>
-      </div>
-
-      {/* Best Price Advice - Only show when there are results */}
-      {filteredMarkets.length > 0 && (
-        <div className="price-advice">
-          <div className="advice-banner">
-            <span className="advice-icon">💡</span>
-            <p>
-              <strong>Pro Tip:</strong> The <span className="highlight">👑 crown icon</span> shows the highest price today. 
-              Consider selling at these mandis for maximum profit!
-            </p>
-          </div>
+            </thead>
+            <tbody>
+              {markets.length > 0 ? (
+                markets.map((item, idx) => {
+                  const isBest = item.price === maxPrice && maxPrice > 0;
+                  return (
+                    <tr key={`${item.district}-${item.market}-${item.crop}-${idx}`} className={isBest ? "best-price-row" : ""}>
+                      <td>
+                        <strong>{item.crop}</strong>
+                        {isBest && <span className="best-price-badge" title="Highest price">👑</span>}
+                      </td>
+                      <td>{item.variety || "—"}</td>
+                      <td>{item.market}</td>
+                      <td>{item.district}</td>
+                      <td>{item.arrival_date}</td>
+                      <td>{formatPrice(item.min_price)} – {formatPrice(item.max_price)}</td>
+                      <td className={`price-column ${isBest ? "best-price" : ""}`}>
+                        {formatPrice(item.price)}
+                      </td>
+                      <td>
+                        {item.msp && item.vs_msp_pct != null ? (
+                          <span className={`ag-badge ${item.vs_msp_pct >= 0 ? "ag-badge-green" : "ag-badge-amber"}`}>
+                            MSP ₹{item.msp} ({item.vs_msp_pct >= 0 ? "+" : ""}{item.vs_msp_pct}%)
+                          </span>
+                        ) : item.msp ? (
+                          <span className="ag-badge ag-badge-green">MSP ₹{item.msp}</span>
+                        ) : (
+                          "—"
+                        )}
+                      </td>
+                    </tr>
+                  );
+                })
+              ) : (
+                <tr>
+                  <td colSpan="8" className="no-data-message">
+                    <div className="no-data-content">
+                      <p>No APMC mandi records matched your filter in {scopeAllDistricts ? "Andhra Pradesh" : selectedDistrict}.</p>
+                      {!scopeAllDistricts && (
+                        <button className="btn btn-primary btn-small" onClick={() => setScopeAllDistricts(true)}>
+                          View All Andhra Pradesh Districts
+                        </button>
+                      )}
+                    </div>
+                  </td>
+                </tr>
+              )}
+            </tbody>
+          </table>
         </div>
       )}
-
-      {/* Market News Section - Only show when there are results */}
-      {filteredMarkets.length > 0 && (
-        <div className="market-news">
-          <h3>📰 Market News & Tips</h3>
-          <div className="news-grid">
-            {filteredMarkets.slice(0, 3).map((item, index) => {
-              const newsText = item.news || 
-                `${item.crop || 'Crop'} prices are ${item.trend || 'stable'} in ${item.market || 'major mandis'}. ${
-                  item.change > 0 ? 'Prices are rising!' : 
-                  item.change < 0 ? 'Prices have dropped.' : 
-                  'Market is stable.'
-                }`;
-              
-              return (
-                <div key={`news-${index}`} className="news-card">
-                  <h4>{item.crop || "Market Update"}</h4>
-                  <p>{newsText}</p>
-                  <span className="news-time">Updated just now</span>
-                </div>
-              );
-            })}
-          </div>
-        </div>
-      )}
-
-      {/* Farming Advice - Always show */}
-      <div className="farming-advice">
-        <h3>🌾 Selling Advice for Better Profits</h3>
-        <div className="advice-cards">
-          <div className="advice-card">
-            <span className="advice-icon">⏰</span>
-            <h4>Best Time to Sell</h4>
-            <p>Morning hours (8-11 AM) usually get better prices. Avoid selling during peak afternoon heat.</p>
-          </div>
-          <div className="advice-card">
-            <span className="advice-icon">📦</span>
-            <h4>Quality Grading</h4>
-            <p>Clean, sorted produce gets 10-15% higher price. Remove damaged items before going to mandi.</p>
-          </div>
-          <div className="advice-card">
-            <span className="advice-icon">🏪</span>
-            <h4>Compare Multiple Mandis</h4>
-            <p>Check prices in 2-3 nearby mandis. Sometimes traveling 20km can get you ₹200-300 more per quintal.</p>
-          </div>
-          <div className="advice-card">
-            <span className="advice-icon">📊</span>
-            <h4>Track Price Trends</h4>
-            <p>Prices are usually higher on Mondays and Fridays. Avoid selling on holidays when demand is low.</p>
-          </div>
-        </div>
-      </div>
     </div>
   );
 }

@@ -1,312 +1,221 @@
-// AI advisor page
-import React, { useState, useEffect, useContext, useRef } from "react";
-import { Link } from "react-router-dom";
-import { AuthContext } from "../context/AuthContext";
+import React, { useEffect, useRef, useState } from "react";
 import toast from "react-hot-toast";
+import { useDistrict } from "../context/DistrictContext";
+import { useLanguage } from "../context/LanguageContext";
+import { getChatInfo, sendChatMessage } from "../api/chatAPI";
+import { MicButton, SpeakButton } from "../components/VoiceControls";
 import "./AIAdvisor.css";
 
-const API_BASE_URL = "http://localhost:8000/api";
-
 function AIAdvisor() {
-  const { user } = useContext(AuthContext);
+  const { districts, selectedDistrict, setSelectedDistrict } = useDistrict();
+  const { language, setLanguage, languages, languageName, t } = useLanguage();
   const messagesEndRef = useRef(null);
-  
-  // State for chat
+
   const [messages, setMessages] = useState([
     {
       role: "assistant",
-      content: "👋 **Namaste!** I'm your KrishiMitra AI farming assistant. How can I help you with your farm today?",
-      timestamp: new Date().toISOString()
-    }
+      content: t("chat_welcome"),
+      timestamp: new Date().toISOString(),
+    },
   ]);
   const [inputMessage, setInputMessage] = useState("");
   const [loading, setLoading] = useState(false);
-  const [sessionId, setSessionId] = useState(null);
+  const [sessionId, setSessionId] = useState("");
   const [suggestions, setSuggestions] = useState([
-    "How to grow wheat?",
-    "Best fertilizer for tomato",
-    "Aphid control in mustard",
-    "Current potato price",
-    "Weather impact on crops"
+    `Best crops for ${selectedDistrict} in Kharif?`,
+    `Soil profile of ${selectedDistrict}`,
+    "How to treat Blackgram Yellow Mosaic?",
+    `Historical rainfall in ${selectedDistrict}`,
+    `Mandi prices in ${selectedDistrict}`,
   ]);
   const [chatInfo, setChatInfo] = useState(null);
 
-  // Scroll to bottom when messages update
   useEffect(() => {
-    scrollToBottom();
+    messagesEndRef.current?.scrollIntoView({ behavior: "smooth" });
   }, [messages]);
 
-  // Fetch chat info on mount
   useEffect(() => {
-    fetchChatInfo();
-    // Generate or get session ID
-    const existingSession = localStorage.getItem("chatSessionId");
-    if (existingSession) {
-      setSessionId(existingSession);
+    setSuggestions([
+      `Best crops for ${selectedDistrict} in Kharif?`,
+      `Soil profile of ${selectedDistrict}`,
+      "How to treat Blackgram Yellow Mosaic?",
+      `Historical rainfall in ${selectedDistrict}`,
+      `Mandi prices in ${selectedDistrict}`,
+    ]);
+  }, [selectedDistrict]);
+
+  useEffect(() => {
+    getChatInfo().then(setChatInfo).catch(() => {});
+    const existing = localStorage.getItem("agriguardian_chat_session");
+    if (existing) {
+      setSessionId(existing);
     } else {
-      const newSession = Math.random().toString(36).substring(2, 10);
-      localStorage.setItem("chatSessionId", newSession);
-      setSessionId(newSession);
+      const fresh = `ap_${Math.random().toString(36).substring(2, 10)}`;
+      localStorage.setItem("agriguardian_chat_session", fresh);
+      setSessionId(fresh);
     }
   }, []);
 
-  // 👈 FIX 2: Added safety check for scroll
-  const scrollToBottom = () => {
-    if (messagesEndRef.current) {
-      messagesEndRef.current.scrollIntoView({ behavior: "smooth" });
-    }
-  };
+  const sendMessage = async (textToSend = inputMessage) => {
+    if (loading || !textToSend.trim()) return;
 
-  // Fetch chat info from backend
-  const fetchChatInfo = async () => {
-    try {
-      const response = await fetch(`${API_BASE_URL}/chat/`);
-      if (response.ok) {
-        const data = await response.json();
-        setChatInfo(data);
-      }
-    } catch (error) {
-      console.error("Failed to fetch chat info:", error);
-    }
-  };
-
-  // Send message to backend
-  const sendMessage = async (messageText = inputMessage) => {
-    // 👈 FIX 3: Prevent double messages
-    if (loading) return;
-    
-    if (!messageText.trim()) return;
-    
-    if (!user) {
-      toast.error("Please login to chat with AI Advisor", {
-        icon: "🔒",
-        duration: 3000
-      });
-      return;
-    }
-
-    // Add user message to UI
-    const userMessage = {
+    const userMsg = {
       role: "user",
-      content: messageText,
-      timestamp: new Date().toISOString()
+      content: textToSend.trim(),
+      timestamp: new Date().toISOString(),
     };
-    setMessages(prev => [...prev, userMessage]);
-    setInputMessage(""); // Clear input immediately
+    setMessages((prev) => [...prev, userMsg]);
+    setInputMessage("");
     setLoading(true);
 
     try {
-      // Prepare chat history for context
-      const chatHistory = messages
-        .filter(msg => msg.role !== "system")
-        .slice(-6); // Last 6 messages for context
-
-      const response = await fetch(`${API_BASE_URL}/chat/message`, {
-        method: "POST",
-        headers: {
-          "Content-Type": "application/json",
-        },
-        body: JSON.stringify({
-          message: messageText,
-          session_id: sessionId,
-          history: chatHistory,
-          language: "english",
-          farmer_id: user?.id || null
-        }),
+      const historyPayload = messages.slice(-6).map((m) => ({
+        role: m.role,
+        content: m.content,
+        timestamp: m.timestamp,
+      }));
+      const data = await sendChatMessage({
+        message: textToSend.trim(),
+        district: selectedDistrict,
+        sessionId,
+        history: historyPayload,
+        language: languageName,
       });
 
-      if (!response.ok) {
-        const error = await response.json();
-        throw new Error(error.detail || "Failed to get response");
-      }
-
-      const data = await response.json();
-
-      // Add assistant response to UI
-      const assistantMessage = {
+      const assistantMsg = {
         role: "assistant",
         content: data.response,
-        timestamp: data.timestamp,
-        confidence: data.confidence,
-        category: data.category,
+        timestamp: data.timestamp || new Date().toISOString(),
         follow_up: data.follow_up_questions,
-        action_items: data.action_items
+        action_items: data.action_items,
       };
-      
-      setMessages(prev => [...prev, assistantMessage]);
+      setMessages((prev) => [...prev, assistantMsg]);
 
-      // Update suggestions if available
-      if (data.suggestions && data.suggestions.length > 0) {
+      if (data.suggestions?.length > 0) {
         setSuggestions(data.suggestions);
       }
-
-      // Show confidence for debugging (optional)
-      if (data.confidence < 0.5) {
-        toast("I'm not fully confident about this answer. Please verify with local experts.", {
-          icon: "⚠️",
-          duration: 4000
-        });
-      }
-
     } catch (error) {
-      toast.error(error.message || "Failed to send message");
-      console.error("Chat error:", error);
+      toast.error(error.response?.data?.detail || "Failed to reach AI Farming Assistant");
     } finally {
       setLoading(false);
     }
   };
 
-  // Handle form submit
   const handleSubmit = (e) => {
     e.preventDefault();
     sendMessage();
   };
 
-  // 👈 FIX 1: Fixed suggestion click handler
-  const handleSuggestionClick = (suggestion) => {
-    sendMessage(suggestion);
-  };
-
-  // Handle key press for Enter key
-  const handleKeyDown = (e) => {
-    // 👈 NEW: Enter to send (like WhatsApp/ChatGPT)
-    if (e.key === "Enter" && !e.shiftKey) {
-      e.preventDefault(); // Prevent new line
-      sendMessage();
-    }
-  };
-
-  // Clear chat history
   const handleClearChat = () => {
-    if (window.confirm("Clear chat history?")) {
-      setMessages([
-        {
-          role: "assistant",
-          content: "👋 **Namaste!** I'm your KrishiMitra AI farming assistant. How can I help you with your farm today?",
-          timestamp: new Date().toISOString()
-        }
-      ]);
-      toast.success("Chat cleared");
-    }
+    setMessages([
+      {
+        role: "assistant",
+        content: t("chat_welcome"),
+        timestamp: new Date().toISOString(),
+      },
+    ]);
+    toast.success("Chat cleared");
   };
 
-  // Format timestamp
-  const formatTime = (timestamp) => {
-    return new Date(timestamp).toLocaleTimeString([], { 
-      hour: '2-digit', 
-      minute: '2-digit' 
-    });
-  };
-
-  // Render message content with markdown-like formatting
   const renderMessage = (content) => {
-    // Simple formatting: bold text between ** **
-    const parts = content.split(/(\*\*.*?\*\*)/g);
-    return parts.map((part, index) => {
-      if (part.startsWith('**') && part.endsWith('**')) {
-        return <strong key={index}>{part.slice(2, -2)}</strong>;
-      }
-      return part;
-    });
-  };
-
-  // If not logged in, show login prompt
-  if (!user) {
-    return (
-      <div className="advisor-login-prompt">
-        <div className="lock-icon">🔒</div>
-        <h2>Login Required</h2>
-        <p>Please login to access the AI Advisor and get personalized farming advice.</p>
-        <Link to="/login" className="btn btn-primary">
-          Login to Continue
-        </Link>
-        <p className="guest-note">
-          New here? <Link to="/signup">Create an account</Link> - It's free!
-        </p>
-      </div>
+    const parts = String(content).split(/(\*\*.*?\*\*)/g);
+    return parts.map((part, idx) =>
+      part.startsWith("**") && part.endsWith("**") ? (
+        <strong key={idx}>{part.slice(2, -2)}</strong>
+      ) : (
+        part
+      )
     );
-  }
+  };
 
   return (
     <div className="advisor-page">
-      
-      {/* Header */}
       <div className="advisor-header">
         <div className="advisor-title">
-          <h1>🤖 AI Farming Advisor</h1>
-          <p>Ask me anything about farming, crops, pests, or markets</p>
+          <h1>{t("adv_title")}</h1>
+          <p>{t("adv_sub")}</p>
         </div>
         <div className="advisor-actions">
-          <button onClick={handleClearChat} className="btn btn-outline" title="Clear chat">
-            🗑️ Clear
+          <select
+            aria-label="Advisor Language"
+            value={language}
+            onChange={(e) => setLanguage(e.target.value)}
+            className="advisor-select"
+          >
+            {languages.map((l) => (
+              <option key={l.code} value={l.code}>🌐 {l.nativeLabel}</option>
+            ))}
+          </select>
+          <select
+            aria-label="AI Assistant District"
+            value={selectedDistrict}
+            onChange={(e) => setSelectedDistrict(e.target.value)}
+            className="advisor-select"
+          >
+            {districts.map((d) => (
+              <option key={d.name} value={d.name}>{d.name}</option>
+            ))}
+          </select>
+          <button onClick={handleClearChat} className="btn btn-outline advisor-clear-btn" title={t("adv_clear")}>
+            {t("adv_clear")}
           </button>
         </div>
       </div>
 
-      {/* Chat Info Banner */}
       {chatInfo && (
         <div className="chat-info-banner">
-          <span>✨ {chatInfo.capabilities?.length || 5}+ farming topics</span>
-          <span>🌱 {chatInfo.languages_supported?.[0] || "English"}</span>
-          <span className="disclaimer">{chatInfo.disclaimer}</span>
+          <span>📍 {selectedDistrict}</span>
+          <span>
+            🤖 {chatInfo.llm_configured ? "AI Assistant Ready" : "Assistant Setup Required"}
+          </span>
+          <span className="disclaimer">
+            {chatInfo.llm_configured
+              ? "Voice input (🎙️) and read-aloud (🔊) enabled in English, తెలుగు, and हिन्दी."
+              : "AI service is currently unavailable. Please configure your API key."}
+          </span>
         </div>
       )}
 
-      {/* Chat Container */}
       <div className="chat-container">
-        
-        {/* Messages Area */}
         <div className="messages-area">
           {messages.map((msg, index) => (
-            <div 
-              key={index} 
+            <div
+              key={index}
               className={`message ${msg.role === "user" ? "user-message" : "assistant-message"}`}
             >
-              <div className="message-avatar">
-                {msg.role === "user" ? "👤" : "🤖"}
-              </div>
+              <div className="message-avatar">{msg.role === "user" ? "👤" : "🤖"}</div>
               <div className="message-content">
                 <div className="message-header">
                   <span className="message-sender">
-                    {msg.role === "user" ? "You" : "KrishiMitra AI"}
+                    {msg.role === "user" ? "You" : "AgriGuardian AI"}
                   </span>
-                  <span className="message-time">{formatTime(msg.timestamp)}</span>
+                  <div style={{ display: "flex", alignItems: "center", gap: "0.5rem" }}>
+                    {msg.role === "assistant" && <SpeakButton text={msg.content} compact />}
+                    <span className="message-time">
+                      {new Date(msg.timestamp).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}
+                    </span>
+                  </div>
                 </div>
-                <div className="message-text">
+                <div className="message-text" style={{ whiteSpace: "pre-line" }}>
                   {renderMessage(msg.content)}
                 </div>
-                
-                {/* Show confidence for assistant messages */}
-                {msg.role === "assistant" && msg.confidence && (
-                  <div className="message-confidence">
-                    Confidence: {Math.round(msg.confidence * 100)}%
-                  </div>
-                )}
-                
-                {/* Show action items */}
+
                 {msg.role === "assistant" && msg.action_items?.length > 0 && (
                   <div className="action-items">
                     <strong>📋 Action Items:</strong>
                     <ul>
-                      {msg.action_items.map((item, i) => (
-                        <li key={i}>{item}</li>
-                      ))}
+                      {msg.action_items.map((item, i) => <li key={i}>{item}</li>)}
                     </ul>
                   </div>
                 )}
-                
-                {/* Show follow-up questions */}
+
                 {msg.role === "assistant" && msg.follow_up?.length > 0 && (
                   <div className="follow-up">
-                    <strong>💡 You might also ask:</strong>
+                    <strong>💡 Suggested follow-ups:</strong>
                     <div className="follow-up-buttons">
-                      {msg.follow_up.map((question, i) => (
-                        <button
-                          key={i}
-                          className="follow-up-btn"
-                          onClick={() => handleSuggestionClick(question)}
-                        >
-                          {question}
+                      {msg.follow_up.map((q, i) => (
+                        <button key={i} className="follow-up-btn" onClick={() => sendMessage(q)}>
+                          {q}
                         </button>
                       ))}
                     </div>
@@ -315,98 +224,52 @@ function AIAdvisor() {
               </div>
             </div>
           ))}
-          
-          {/* Loading indicator */}
+
           {loading && (
             <div className="message assistant-message">
               <div className="message-avatar">🤖</div>
               <div className="message-content">
-                <div className="typing-indicator">
-                  <span></span>
-                  <span></span>
-                  <span></span>
-                </div>
+                <div className="typing-indicator"><span></span><span></span><span></span></div>
               </div>
             </div>
           )}
-          
+
           <div ref={messagesEndRef} />
         </div>
 
-        {/* Suggestions Area */}
         {suggestions.length > 0 && !loading && (
           <div className="suggestions-area">
-            <p className="suggestions-title">💬 Suggested questions:</p>
+            <p className="suggestions-title">💬 Ask about {selectedDistrict}:</p>
             <div className="suggestions-list">
-              {suggestions.map((suggestion, index) => (
-                <button
-                  key={index}
-                  className="suggestion-chip"
-                  onClick={() => handleSuggestionClick(suggestion)}
-                >
-                  {suggestion}
+              {suggestions.map((s, i) => (
+                <button key={i} className="suggestion-chip" onClick={() => sendMessage(s)}>
+                  {s}
                 </button>
               ))}
             </div>
           </div>
         )}
 
-        {/* Input Area */}
         <form onSubmit={handleSubmit} className="chat-input-form">
+          <MicButton
+            disabled={loading}
+            onTranscript={(spoken) => {
+              setInputMessage(spoken);
+              sendMessage(spoken);
+            }}
+          />
           <input
             type="text"
             value={inputMessage}
             onChange={(e) => setInputMessage(e.target.value)}
-            onKeyDown={handleKeyDown}  // 👈 NEW: Enter key handler
-            placeholder="Ask about crops, fertilizers, pests, weather, markets... (Press Enter to send)"
+            placeholder={t("adv_placeholder", { district: selectedDistrict })}
             className="chat-input"
             disabled={loading}
           />
-          <button 
-            type="submit" 
-            className="send-button"
-            disabled={loading || !inputMessage.trim()}
-          >
-            {loading ? "..." : "📤 Send"}
+          <button type="submit" className="send-button" disabled={loading || !inputMessage.trim()}>
+            {loading ? "..." : t("adv_send")}
           </button>
         </form>
-
-        {/* Quick Actions */}
-        <div className="quick-actions">
-          <button 
-            className="quick-action-btn"
-            onClick={() => handleSuggestionClick("What crops should I plant this season?")}
-          >
-            🌱 Crop Planning
-          </button>
-          <button 
-            className="quick-action-btn"
-            onClick={() => handleSuggestionClick("How to control pests naturally?")}
-          >
-            🐛 Pest Control
-          </button>
-          <button 
-            className="quick-action-btn"
-            onClick={() => handleSuggestionClick("Best fertilizer for vegetables")}
-          >
-            🧪 Fertilizer
-          </button>
-          <button 
-            className="quick-action-btn"
-            onClick={() => handleSuggestionClick("Current market prices")}
-          >
-            💰 Market Prices
-          </button>
-        </div>
-      </div>
-
-      {/* Footer note */}
-      <div className="advisor-footer">
-        <p>
-          ⚠️ AI-generated advice. Always consult with local agricultural experts for critical decisions.
-          <br />
-          <Link to="/feedback">Give Feedback</Link> to help us improve.
-        </p>
       </div>
     </div>
   );

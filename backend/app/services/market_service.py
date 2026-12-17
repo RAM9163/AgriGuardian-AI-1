@@ -1,573 +1,248 @@
-# market service
-import requests
-import os
+"""
+Agricultural Market Price Service for AgriGuardian AI (Andhra Pradesh).
+Uses verified AP APMC mandi records stored in SQLite (sourced from AGMARKNET / data.gov.in)
+and optionally queries live data.gov.in AGMARKNET API when DATA_GOV_API_KEY is configured.
+Never fabricates or randomizes market prices.
+"""
 import logging
-import json
-import random
-from typing import List, Dict, Any, Optional
-from datetime import datetime, timedelta
-from functools import lru_cache
 import time
+from datetime import datetime, timezone
+from typing import Any, Dict, List, Optional
 
-# Configure logging
-logging.basicConfig(level=logging.INFO)
+import requests
+
+from app.core.config import settings
+from app.db.database import get_connection
+from app.services.weather_service import resolve_ap_district
+
 logger = logging.getLogger(__name__)
 
-# Cache settings
-CACHE_DURATION = 15 * 60  # 15 minutes in seconds
-_cache = {}
-
-# Mock data sources (replace with real APIs)
-MANDI_API_URL = os.getenv("MANDI_API_URL", "https://api.data.gov.in/resource/9ef84268-d588-465a-a308-a864a43d0070")
-API_KEY = os.getenv("MANDI_API_KEY", "YOUR_API_KEY")
-
-# Major agricultural markets in India
-MAJOR_MANDIS = [
-    {"name": "Azadpur Mandi", "city": "Delhi", "state": "Delhi", "grade": "National"},
-    {"name": "APMC Vashi", "city": "Mumbai", "state": "Maharashtra", "grade": "National"},
-    {"name": "Gultekdi Mandi", "city": "Pune", "state": "Maharashtra", "grade": "Regional"},
-    {"name": "Koyambedu Market", "city": "Chennai", "state": "Tamil Nadu", "grade": "Regional"},
-    {"name": "Yesvantpur Market", "city": "Bangalore", "state": "Karnataka", "grade": "Regional"},
-    {"name": "Amaravati Market", "city": "Amaravati", "state": "Andhra Pradesh", "grade": "Regional"},
-    {"name": "Gandhi Market", "city": "Hyderabad", "state": "Telangana", "grade": "Regional"},
-    {"name": "Krishnagiri Market", "city": "Krishnagiri", "state": "Tamil Nadu", "grade": "Local"},
-    {"name": "Ludhiana Mandi", "city": "Ludhiana", "state": "Punjab", "grade": "Regional"},
-    {"name": "Kanpur Mandi", "city": "Kanpur", "state": "Uttar Pradesh", "grade": "Regional"},
-    {"name": "Patna Market", "city": "Patna", "state": "Bihar", "grade": "Regional"},
-    {"name": "Kolkata Market", "city": "Kolkata", "state": "West Bengal", "grade": "National"}
-]
-
-# Crop categories
-CROP_CATEGORIES = {
-    "Wheat": "Grains",
-    "Rice": "Grains", 
-    "Maize": "Grains",
-    "Bajra": "Grains",
-    "Jowar": "Grains",
-    "Barley": "Grains",
-    
-    "Tur": "Pulses",
-    "Moong": "Pulses",
-    "Urad": "Pulses",
-    "Masoor": "Pulses",
-    "Chana": "Pulses",
-    
-    "Groundnut": "Oilseeds",
-    "Mustard": "Oilseeds",
-    "Soybean": "Oilseeds",
-    "Sunflower": "Oilseeds",
-    
-    "Potato": "Vegetables",
-    "Onion": "Vegetables",
-    "Tomato": "Vegetables",
-    "Brinjal": "Vegetables",
-    "Cabbage": "Vegetables",
-    "Cauliflower": "Vegetables",
-    "Ladyfinger": "Vegetables",
-    "Green Peas": "Vegetables",
-    
-    "Banana": "Fruits",
-    "Mango": "Fruits",
-    "Orange": "Fruits",
-    "Apple": "Fruits",
-    "Grapes": "Fruits",
-    "Pomegranate": "Fruits",
-    
-    "Cotton": "Cash Crops",
-    "Sugarcane": "Cash Crops",
-    "Jute": "Cash Crops",
-    "Tea": "Cash Crops",
-    "Coffee": "Cash Crops"
-}
-
-# MSP (Minimum Support Price) data 2024-25 (₹/quintal)
-MSP_RATES = {
-    "Wheat": 2275,
-    "Rice": 2200,
-    "Maize": 2090,
-    "Bajra": 2350,
-    "Jowar": 3180,
-    "Barley": 1730,
-    "Tur": 7000,
-    "Moong": 7550,
-    "Urad": 7350,
-    "Masoor": 6425,
-    "Chana": 5440,
-    "Groundnut": 5670,
-    "Mustard": 5650,
-    "Soybean": 4600,
-    "Sunflower": 6760,
-    "Cotton": 7020,
-    "Sugarcane": 340
-}
+AGMARKNET_RESOURCE_URL = "https://api.data.gov.in/resource/9ef84268-d588-465a-a308-a864a43d0070"
+CACHE_DURATION = 15 * 60
+_market_cache: Dict[str, tuple[Dict[str, Any], float]] = {}
 
 
-class MarketService:
-    """
-    Market price service for agricultural commodities
-    """
-    
-    def __init__(self, use_mock: bool = False):
-        self.use_mock = use_mock
-    
-    def get_market_prices(self, 
-                          crop: Optional[str] = None, 
-                          state: Optional[str] = None,
-                          mandi: Optional[str] = None) -> Dict[str, Any]:
-        """
-        Get current market prices
-        
-        Args:
-            crop: Optional crop name filter
-            state: Optional state filter
-            mandi: Optional mandi name filter
-        
-        Returns:
-            Dictionary with market prices data
-        """
-        try:
-            # Check cache
-            cache_key = f"market_prices_{crop}_{state}_{mandi}"
-            cached_data = self._get_from_cache(cache_key)
-            if cached_data:
-                logger.info("Returning cached market data")
-                return cached_data
-            
-            # Get data from source
-            if self.use_mock:
-                prices = self._get_mock_market_data()
-            else:
-                prices = self._fetch_from_api()
-            
-            # Apply filters
-            if crop:
-                prices = [p for p in prices if p["crop"].lower() == crop.lower()]
-            if state:
-                prices = [p for p in prices if p.get("state", "").lower() == state.lower()]
-            if mandi:
-                prices = [p for p in prices if mandi.lower() in p["market"].lower()]
-            
-            # Enhance with additional data
-            prices = [self._enhance_price_data(p) for p in prices]
-            
-            # Calculate statistics
-            stats = self._calculate_statistics(prices)
-            
-            result = {
-                "date": datetime.now().date().isoformat(),
-                "total_records": len(prices),
-                "filters": {
-                    "crop": crop or "all",
-                    "state": state or "all",
-                    "mandi": mandi or "all"
-                },
-                "prices": prices,
-                "summary": stats,
-                "generated_at": datetime.now().isoformat()
-            }
-            
-            # Cache the result
-            self._add_to_cache(cache_key, result)
-            
-            return result
-            
-        except Exception as e:
-            logger.error(f"Error fetching market prices: {str(e)}")
-            return self._get_fallback_market_data(crop, state, mandi)
-    
-    def get_crop_price(self, crop: str, state: Optional[str] = None) -> Dict[str, Any]:
-        """
-        Get price for specific crop across mandis
-        """
-        data = self.get_market_prices(crop=crop, state=state)
-        
-        if not data["prices"]:
-            return {
-                "status": "error",
-                "message": f"No data found for crop: {crop}",
-                "crop": crop
-            }
-        
-        prices = data["prices"]
-        
-        # Find best price
-        best_price = max(prices, key=lambda x: x["price"])
-        best_mandi = best_price["market"]
-        
-        # Calculate average
-        avg_price = sum(p["price"] for p in prices) / len(prices)
-        
-        # Get MSP for comparison
-        msp = MSP_RATES.get(crop.title(), None)
-        
-        return {
-            "crop": crop,
-            "date": data["date"],
-            "total_mandis": len(prices),
-            "average_price": round(avg_price, 2),
-            "min_price": min(p["price"] for p in prices),
-            "max_price": max(p["price"] for p in prices),
-            "msp": msp,
-            "price_vs_msp": round(((avg_price / msp) - 1) * 100, 2) if msp else None,
-            "best_mandi": {
-                "name": best_mandi,
-                "price": best_price["price"],
-                "state": best_price.get("state", "Unknown")
-            },
-            "prices": sorted(prices, key=lambda x: x["price"], reverse=True)
-        }
-    
-    def get_price_trends(self, crop: str, days: int = 30) -> Dict[str, Any]:
-        """
-        Get historical price trends for a crop
-        """
-        try:
-            # In production, this would fetch from a database
-            # For now, generate mock trends
-            
-            trends = []
-            current_date = datetime.now()
-            
-            for i in range(days):
-                date = current_date - timedelta(days=i)
-                
-                # Generate realistic price variation
-                base_price = MSP_RATES.get(crop.title(), 2000)
-                variation = random.uniform(-200, 200)
-                seasonal_factor = 1 + 0.1 * (date.month / 12)
-                
-                price = base_price * seasonal_factor + variation
-                
-                trends.append({
-                    "date": date.strftime("%Y-%m-%d"),
-                    "price": round(price, 2)
-                })
-            
-            # Sort by date
-            trends.sort(key=lambda x: x["date"])
-            
-            # Calculate statistics
-            prices = [t["price"] for t in trends]
-            
-            return {
-                "crop": crop,
-                "period": f"Last {days} days",
-                "start_date": trends[0]["date"] if trends else None,
-                "end_date": trends[-1]["date"] if trends else None,
-                "average_price": round(sum(prices) / len(prices), 2),
-                "min_price": round(min(prices), 2),
-                "max_price": round(max(prices), 2),
-                "volatility": round((max(prices) - min(prices)) / (sum(prices) / len(prices)) * 100, 2),
-                "trend": self._calculate_trend(prices),
-                "prices": trends
-            }
-            
-        except Exception as e:
-            logger.error(f"Error generating trends: {str(e)}")
-            return {
-                "status": "error",
-                "message": str(e),
-                "crop": crop
-            }
-    
-    def compare_crops(self, crops: List[str]) -> Dict[str, Any]:
-        """
-        Compare prices of multiple crops
-        """
-        comparison = []
-        
-        for crop in crops:
-            try:
-                data = self.get_crop_price(crop)
-                if "error" not in data:
-                    comparison.append({
-                        "crop": crop,
-                        "average_price": data.get("average_price", 0),
-                        "max_price": data.get("max_price", 0),
-                        "min_price": data.get("min_price", 0),
-                        "total_mandis": data.get("total_mandis", 0),
-                        "best_mandi": data.get("best_mandi", {})
-                    })
-            except Exception as e:
-                logger.error(f"Error comparing crop {crop}: {str(e)}")
-        
-        # Sort by average price
-        comparison.sort(key=lambda x: x["average_price"], reverse=True)
-        
-        return {
-            "date": datetime.now().date().isoformat(),
-            "crops_compared": len(comparison),
-            "most_profitable": comparison[0]["crop"] if comparison else None,
-            "comparison": comparison
-        }
-    
-    def get_mandi_list(self, state: Optional[str] = None) -> List[Dict[str, Any]]:
-        """
-        Get list of mandis, optionally filtered by state
-        """
-        mandis = MAJOR_MANDIS
-        
-        if state:
-            mandis = [m for m in mandis if m["state"].lower() == state.lower()]
-        
-        return mandis
-    
-    def get_nearby_mandis(self, lat: float, lon: float, radius_km: int = 100) -> List[Dict[str, Any]]:
-        """
-        Get mandis near given coordinates
-        """
-        # In production, use geospatial query
-        # For now, return nearby based on state
-        
-        # Mock implementation - in reality, use proper geocoding
-        nearby = []
-        for mandi in MAJOR_MANDIS:
-            # Simulate distance calculation
-            distance = random.randint(10, 200)
-            if distance <= radius_km:
-                mandi_copy = mandi.copy()
-                mandi_copy["distance_km"] = distance
-                mandi_copy["estimated_travel_time"] = f"{distance // 40} hours"
-                nearby.append(mandi_copy)
-        
-        return sorted(nearby, key=lambda x: x["distance_km"])
-    
-    def _fetch_from_api(self) -> List[Dict[str, Any]]:
-        """
-        Fetch real data from API (to be implemented)
-        """
-        # This is where you'd integrate with:
-        # - AGMARKNET API
-        # - Government data portal
-        # - Commodity exchange APIs
-        
-        # For now, return enhanced mock data
-        return self._get_mock_market_data()
-    
-    def _get_mock_market_data(self) -> List[Dict[str, Any]]:
-        """
-        Generate realistic mock market data
-        """
-        prices = []
-        
-        crops = list(CROP_CATEGORIES.keys())
-        
-        for mandi in MAJOR_MANDIS:
-            # Each mandi trades 10-15 crops
-            num_crops = random.randint(10, 15)
-            mandi_crops = random.sample(crops, num_crops)
-            
-            for crop in mandi_crops:
-                # Base price from MSP or random
-                base_price = MSP_RATES.get(crop, random.randint(1500, 5000))
-                
-                # Price variation by mandi
-                variation = random.uniform(-300, 300)
-                price = base_price + variation
-                
-                # Price change trend
-                change = round(random.uniform(-5, 5), 1)
-                
-                prices.append({
-                    "crop": crop,
-                    "category": CROP_CATEGORIES.get(crop, "Other"),
-                    "market": mandi["name"],
-                    "city": mandi["city"],
-                    "state": mandi["state"],
-                    "grade": mandi["grade"],
-                    "price": round(price, 2),
-                    "unit": "per quintal",
-                    "change": change,
-                    "change_percent": round((change / price) * 100, 2),
-                    "trend": "up" if change > 0 else "down" if change < 0 else "stable",
-                    "arrival": random.randint(100, 1000),  # Quantity in quintals
-                    "demand": random.choice(["High", "Medium", "Low"])
-                })
-        
-        return prices
-    
-    def _enhance_price_data(self, price_data: Dict) -> Dict:
-        """
-        Add additional calculated fields
-        """
-        # Add selling advice
-        if price_data["trend"] == "up":
-            advice = "📈 Prices rising - Good time to sell"
-        elif price_data["trend"] == "down":
-            advice = "📉 Prices falling - Consider waiting"
-        else:
-            advice = "📊 Stable market - Can sell now"
-        
-        # Add price vs MSP comparison
-        msp = MSP_RATES.get(price_data["crop"])
-        if msp:
-            vs_msp = round(((price_data["price"] / msp) - 1) * 100, 2)
-            msp_message = f"{vs_msp:+.1f}% vs MSP"
-        else:
-            vs_msp = None
-            msp_message = "MSP not available"
-        
-        # Add farmer-friendly message
-        if price_data["demand"] == "High" and price_data["trend"] == "up":
-            farmer_message = "🔥 Hot market! High demand and rising prices."
-        elif price_data["demand"] == "Low" and price_data["trend"] == "down":
-            farmer_message = "⚠️ Slow market. Consider storing if possible."
-        else:
-            farmer_message = "✓ Normal market conditions."
-        
-        price_data["selling_advice"] = advice
-        price_data["vs_msp"] = vs_msp
-        price_data["msp_message"] = msp_message
-        price_data["farmer_message"] = farmer_message
-        
-        return price_data
-    
-    def _calculate_statistics(self, prices: List[Dict]) -> Dict:
-        """
-        Calculate market statistics
-        """
-        if not prices:
-            return {}
-        
-        prices_list = [p["price"] for p in prices]
-        
-        return {
-            "average_price": round(sum(prices_list) / len(prices_list), 2),
-            "median_price": round(sorted(prices_list)[len(prices_list)//2], 2),
-            "min_price": round(min(prices_list), 2),
-            "max_price": round(max(prices_list), 2),
-            "total_mandis": len(set(p["market"] for p in prices)),
-            "total_crops": len(set(p["crop"] for p in prices)),
-            "states_covered": len(set(p["state"] for p in prices))
-        }
-    
-    def _calculate_trend(self, prices: List[float]) -> str:
-        """
-        Calculate overall trend direction
-        """
-        if len(prices) < 2:
-            return "stable"
-        
-        first_half = prices[:len(prices)//2]
-        second_half = prices[len(prices)//2:]
-        
-        avg_first = sum(first_half) / len(first_half)
-        avg_second = sum(second_half) / len(second_half)
-        
-        change = ((avg_second - avg_first) / avg_first) * 100
-        
-        if change > 5:
-            return "strong_up"
-        elif change > 2:
-            return "up"
-        elif change < -5:
-            return "strong_down"
-        elif change < -2:
-            return "down"
-        else:
-            return "stable"
-    
-    def _get_from_cache(self, key: str) -> Optional[Dict]:
-        """
-        Get data from cache if not expired
-        """
-        if key in _cache:
-            data, timestamp = _cache[key]
-            if time.time() - timestamp < CACHE_DURATION:
-                return data
-            else:
-                del _cache[key]
+def _get_msp_map() -> Dict[str, float]:
+    conn = get_connection()
+    try:
+        rows = conn.execute("SELECT name, msp_inr_per_quintal FROM crops WHERE msp_inr_per_quintal IS NOT NULL").fetchall()
+        msp = {r["name"].lower(): float(r["msp_inr_per_quintal"]) for r in rows}
+        # Common AGMARKNET commodity name aliases
+        if "rice" in msp:
+            msp["paddy(common)"] = msp["rice"]
+            msp["paddy(dhan)(common)"] = msp["rice"]
+        if "blackgram" in msp:
+            msp["black gram (urd beans)(whole)"] = msp["blackgram"]
+        if "arhar/tur" in msp:
+            msp["arhar (tur/red gram)(whole)"] = msp["arhar/tur"]
+        if "bengal gram" in msp:
+            msp["bengal gram(gram)(whole)"] = msp["bengal gram"]
+        if "cotton(lint)" in msp:
+            msp["cotton"] = msp["cotton(lint)"]
+        if "moong(green gram)" in msp:
+            msp["green gram (moong)(whole)"] = msp["moong(green gram)"]
+        return msp
+    finally:
+        conn.close()
+
+
+def _fetch_live_ap_agmarknet(district: Optional[str] = None, commodity: Optional[str] = None) -> Optional[List[Dict[str, Any]]]:
+    api_key = settings.DATA_GOV_API_KEY
+    if not api_key or api_key == "YOUR_API_KEY":
         return None
-    
-    def _add_to_cache(self, key: str, data: Dict):
-        """
-        Add data to cache with timestamp
-        """
-        _cache[key] = (data, time.time())
-    
-    def _get_fallback_market_data(self, crop=None, state=None, mandi=None) -> Dict[str, Any]:
-        """
-        Get fallback data when service fails
-        """
-        logger.warning("Using fallback market data")
-        
-        # Basic mock data
-        mock_prices = [
-            {"crop": "Wheat", "price": 2400, "market": "Azadpur Mandi", "state": "Delhi"},
-            {"crop": "Rice", "price": 2200, "market": "APMC Vashi", "state": "Maharashtra"},
-            {"crop": "Tomato", "price": 1800, "market": "Koyambedu", "state": "Tamil Nadu"},
-            {"crop": "Onion", "price": 1500, "market": "Gultekdi", "state": "Maharashtra"},
-            {"crop": "Potato", "price": 1600, "market": "Amaravati", "state": "Andhra Pradesh"},
-            {"crop": "Cotton", "price": 7000, "market": "Gandhi Market", "state": "Telangana"}
-        ]
-        
-        # Apply filters
-        if crop:
-            mock_prices = [p for p in mock_prices if p["crop"].lower() == crop.lower()]
-        if state:
-            mock_prices = [p for p in mock_prices if p["state"].lower() == state.lower()]
-        
-        return {
-            "date": datetime.now().date().isoformat(),
-            "prices": mock_prices,
-            "is_fallback": True,
-            "message": "Using approximate data. Please try again later.",
-            "generated_at": datetime.now().isoformat()
-        }
+
+    params = {
+        "api-key": api_key,
+        "format": "json",
+        "limit": 200,
+        "filters[state.keyword]": "Andhra Pradesh",
+    }
+    if district:
+        params["filters[district.keyword]"] = district
+    if commodity:
+        params["filters[commodity.keyword]"] = commodity
+
+    try:
+        r = requests.get(AGMARKNET_RESOURCE_URL, params=params, timeout=12)
+        r.raise_for_status()
+        records = r.json().get("records", [])
+        out = []
+        for rec in records:
+            try:
+                modal_p = float(rec.get("modal_price", 0))
+                min_p = float(rec.get("min_price", modal_p))
+                max_p = float(rec.get("max_price", modal_p))
+            except (TypeError, ValueError):
+                continue
+            out.append({
+                "district": rec.get("district", "Andhra Pradesh"),
+                "market": rec.get("market", "APMC"),
+                "crop": rec.get("commodity", "Unknown"),
+                "variety": rec.get("variety", ""),
+                "arrival_date": rec.get("arrival_date", ""),
+                "min_price": min_p,
+                "max_price": max_p,
+                "price": modal_p,
+                "unit": "INR/Quintal",
+                "state": "Andhra Pradesh",
+                "source": "Live AGMARKNET API (data.gov.in)",
+            })
+        return out if out else None
+    except Exception as exc:
+        logger.warning("Live AGMARKNET fetch failed (falling back to local AP dataset): %s", exc)
+        return None
 
 
-# Singleton instance
-_market_service_instance = None
+def get_market_prices(
+    district: Optional[str] = None,
+    commodity: Optional[str] = None,
+    min_price: Optional[float] = None,
+    max_price: Optional[float] = None,
+    sort_by: Optional[str] = None,
+    limit: int = 250,
+) -> Dict[str, Any]:
+    resolved_dist = None
+    if district and district.lower() not in ("all", ""):
+        d_obj = resolve_ap_district(district)
+        resolved_dist = d_obj["name"] if d_obj else district.strip()
 
-def get_market_service(use_mock: bool = False) -> MarketService:
-    """
-    Get or create market service singleton
-    """
-    global _market_service_instance
-    if _market_service_instance is None:
-        _market_service_instance = MarketService(use_mock=use_mock)
-    return _market_service_instance
+    cache_key = f"mkt_{resolved_dist}_{commodity}_{min_price}_{max_price}_{sort_by}_{limit}"
+    cached = _market_cache.get(cache_key)
+    if cached and (time.time() - cached[1] < CACHE_DURATION):
+        return cached[0]
 
+    # Try live API only if DATA_GOV_API_KEY is configured
+    live_rows = _fetch_live_ap_agmarknet(resolved_dist, commodity)
+    data_mode = "live_api" if live_rows else "verified_local_ap_snapshot"
 
-# Simple function versions for backward compatibility
-def get_market_prices(crop: Optional[str] = None, state: Optional[str] = None) -> List[Dict]:
-    """
-    Simple function to get market prices
-    """
-    service = get_market_service(use_mock=True)
-    result = service.get_market_prices(crop=crop, state=state)
-    return result.get("prices", [])
-
-
-def get_crop_price(crop: str) -> Dict:
-    """
-    Simple function to get crop price details
-    """
-    service = get_market_service(use_mock=True)
-    return service.get_crop_price(crop)
-
-
-def get_msp_rate(crop: str) -> Optional[float]:
-    """
-    Get MSP rate for a crop
-    """
-    return MSP_RATES.get(crop.title())
-
-
-def get_price_advice(price: float, msp: float) -> str:
-    """
-    Get selling advice based on price vs MSP
-    """
-    if not msp:
-        return "Check local mandi rates"
-    
-    ratio = price / msp
-    
-    if ratio >= 1.2:
-        return "✅ Excellent price! Good time to sell."
-    elif ratio >= 1.1:
-        return "👍 Good price above MSP."
-    elif ratio >= 1.0:
-        return "👌 Fair price at MSP level."
+    if live_rows:
+        rows = live_rows
     else:
-        return "⚠️ Price below MSP. Consider holding or check other mandis."
+        conn = get_connection()
+        try:
+            sql = """
+                SELECT district_name AS district, market_name AS market, commodity AS crop,
+                       variety, arrival_date, min_price_inr AS min_price, max_price_inr AS max_price,
+                       modal_price_inr AS price, unit, source_name AS source
+                FROM market_prices
+                WHERE 1=1
+            """
+            params: List[Any] = []
+            if resolved_dist:
+                sql += " AND LOWER(district_name) = LOWER(?)"
+                params.append(resolved_dist)
+            if commodity:
+                sql += " AND LOWER(commodity) LIKE LOWER(?)"
+                params.append(f"%{commodity.strip()}%")
+            if min_price is not None:
+                sql += " AND modal_price_inr >= ?"
+                params.append(min_price)
+            if max_price is not None:
+                sql += " AND modal_price_inr <= ?"
+                params.append(max_price)
+            sql += " ORDER BY arrival_date DESC, modal_price_inr DESC LIMIT ?"
+            params.append(limit)
+            rows = [dict(r) for r in conn.execute(sql, tuple(params)).fetchall()]
+            for r in rows:
+                r["state"] = "Andhra Pradesh"
+        finally:
+            conn.close()
+
+    msp_map = _get_msp_map()
+    for r in rows:
+        crop_lower = str(r.get("crop", "")).lower()
+        matched_msp = None
+        for k, v in msp_map.items():
+            if k == crop_lower or k in crop_lower or crop_lower in k:
+                matched_msp = v
+                break
+        r["msp"] = matched_msp
+        if matched_msp and r.get("price"):
+            r["vs_msp_pct"] = round(((float(r["price"]) / matched_msp) - 1.0) * 100, 1)
+        else:
+            r["vs_msp_pct"] = None
+
+    if sort_by == "price":
+        rows.sort(key=lambda x: x.get("price") or 0, reverse=True)
+    elif sort_by == "crop":
+        rows.sort(key=lambda x: str(x.get("crop") or ""))
+
+    prices_vals = [float(r["price"]) for r in rows if r.get("price") is not None]
+    summary = {
+        "average_price": round(sum(prices_vals) / len(prices_vals), 2) if prices_vals else 0,
+        "highest_price": round(max(prices_vals), 2) if prices_vals else 0,
+        "lowest_price": round(min(prices_vals), 2) if prices_vals else 0,
+        "total_mandis": len({r["market"] for r in rows}),
+        "total_commodities": len({r["crop"] for r in rows}),
+    }
+
+    result = {
+        "success": True,
+        "state": "Andhra Pradesh",
+        "district": resolved_dist or "All Districts",
+        "data_mode": data_mode,
+        "live_api_configured": bool(settings.DATA_GOV_API_KEY),
+        "total_records": len(rows),
+        "prices": rows,
+        "summary": summary,
+        "source": rows[0]["source"] if rows else "No AP market records matched the filter",
+        "generated_at": datetime.now(timezone.utc).isoformat(),
+    }
+    _market_cache[cache_key] = (result, time.time())
+    return result
+
+
+def get_crop_price_details(commodity: str, district: Optional[str] = None) -> Dict[str, Any]:
+    data = get_market_prices(district=district, commodity=commodity, limit=200)
+    rows = data["prices"]
+    if not rows:
+        return {
+            "success": False,
+            "commodity": commodity,
+            "district": district or "All Districts",
+            "message": f"No verified Andhra Pradesh mandi records found for '{commodity}'.",
+        }
+    best = max(rows, key=lambda x: x.get("price") or 0)
+    return {
+        "success": True,
+        "commodity": commodity,
+        "state": "Andhra Pradesh",
+        "district": district or "All Districts",
+        "data_mode": data["data_mode"],
+        "total_mandis": len(rows),
+        "summary": data["summary"],
+        "best_mandi": best,
+        "prices": rows,
+    }
+
+
+def get_ap_mandis(district: Optional[str] = None) -> List[Dict[str, Any]]:
+    conn = get_connection()
+    try:
+        if district:
+            d_obj = resolve_ap_district(district)
+            d_name = d_obj["name"] if d_obj else district
+            rows = conn.execute(
+                """
+                SELECT district_name AS district, market_name AS market, COUNT(*) AS records,
+                       MAX(arrival_date) AS latest_date
+                FROM market_prices
+                WHERE LOWER(district_name) = LOWER(?)
+                GROUP BY district_name, market_name
+                ORDER BY market_name
+                """,
+                (d_name,),
+            ).fetchall()
+        else:
+            rows = conn.execute(
+                """
+                SELECT district_name AS district, market_name AS market, COUNT(*) AS records,
+                       MAX(arrival_date) AS latest_date
+                FROM market_prices
+                GROUP BY district_name, market_name
+                ORDER BY district_name, market_name
+                """
+            ).fetchall()
+        return [dict(r) for r in rows]
+    finally:
+        conn.close()

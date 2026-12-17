@@ -1,0 +1,522 @@
+[
+  {
+    "district_name": "Alluri Sitharama Raju",
+    "agro_climatic_zone": "High Altitude & Tribal",
+    "season": "Kharif",
+    "temp_mean_c": 22.66,
+    "temp_max_c": 32.39,
+    "temp_min_c": 15.64,
+    "humidity_mean_pct": 86.49,
+    "rainfall_total_mm": 1247.46
+  },
+  {
+    "district_name": "Alluri Sitharama Raju",
+    "agro_climatic_zone": "High Altitude & Tribal",
+    "season": "Rabi",
+    "temp_mean_c": 18.6,
+    "temp_max_c": 29.55,
+    "temp_min_c": 8.81,
+    "humidity_mean_pct": 74.16,
+    "rainfall_total_mm": 136.29
+  },
+  {
+    "district_name": "Anakapalli",
+    "agro_climatic_zone": "North Coastal",
+    "season": "Kharif",
+    "temp_mean_c": 28.25,
+    "temp_max_c": 39.37,
+    "temp_min_c": 21.94,
+    "humidity_mean_pct": 80.84,
+    "rainfall_total_mm": 1338.87
+  },
+  {
+    "district_name": "Anakapalli",
+    "agro_climatic_zone": "North Coastal",
+    "season": "Rabi",
+    "temp_mean_c": 24.09,
+    "temp_max_c": 35.08,
+    "temp_min_c": 14.77,
+    "humidity_mean_pct": 74.16,
+    "rainfall_total_mm": 169.01
+  },
+  {
+    "district_name": "Ananthapuramu",
+    "agro_climatic_zone": "Scarce Rainfall",
+    "season": "Kharif",
+    "temp_mean_c": 27.46,
+    "temp_max_c": 38.37,
+    "temp_min_c": 20.47,
+    "humidity_mean_pct": 70.13,
+    "rainfall_total_mm": 648.44
+  },
+  {
+    "district_name": "Ananthapuramu",
+    "agro_climatic_zone": "Scarce Rainfall",
+    "season": "Rabi",
+    "temp_mean_c": 25.17,
+    "temp_max_c": 36.41,
+    "temp_min_c": 15.46,
+    "humidity_mean_pct": 62.68,
+    "rainfall_total_mm": 127.99
+  },
+  {
+    "district_name": "Annamayya",
+    "agro_climatic_zone": "Southern",
+    "season": "Kharif",
+    "temp_mean_c": 27.71,
+    "temp_max_c": 37.96,
+    "temp_min_c": 19.67,
+    "humidity_mean_pct": 66.17,
+    "rainfall_total_mm": 561.76
+  },
+  {
+    "district_name": "Annamayya",
+    "agro_climatic_zone": "Southern",
+    "season": "Rabi",
+    "temp_mean_c": 23.68,
+    "temp_max_c": 35.79,
+    "temp_min_c": 14.29,
+    "humidity_mean_pct": 71.13,
+    "rainfall_total_mm": 236.54
+  },
+  {
+    "district_name": "Bapatla",
+    "agro_climatic_zone": "Krishna",
+    "season": "Kharif",
+    "temp_mean_c": 29.12,
+    "temp_max_c": 40.94,
+    "temp_min_c": 21.94,
+    "humidity_mean_pct": 75.36,
+    "rainfall_total_mm": 1030.74
+  },
+  {
+    "district_name": "Bapatla",
+    "agro_climatic_zone": "Krishna",
+    "season": "Rabi",
+    "temp_mean_c": 24.93,
+    "temp_max_c": 33.91,
+    "temp_min_c": 16.15,
+    "humidity_mean_pct": 79.44,
+    "rainfall_total_mm": 257.54
+  },
+  {
+    "district_name": "Chittoor",
+    "agro_climatic_zone": "Southern",
+    "season": "Kharif",
+    "temp_mean_c": 27.9,
+    "temp_max_c": 38.64,
+    "temp_min_c": 20.13,
+    "humidity_mean_pct": 67.89,
+    "rainfall_total_mm": 721.17
+  },
+  {
+    "district_name": "Chittoor",
+    "agro_climatic_zone": "Southern",
+    "season": "Rabi",
+    "temp_mean_c": 23.63,
+    "temp_max_c": 34.61,
+    "temp_min_c": 14.73,
+    "humidity_mean_pct": 76.17,
+    "rainfall_total_mm": 369.57
+  },
+  {
+    "district_name": "Dr. B.R. Ambedkar Konaseema",
+    "agro_climatic_zone": "Godavari",
+    "season": "Kharif",
+    "temp_mean_c": 28.45,
+    "temp_max_c": 39.24,
+    "temp_min_c": 22.93,
+    "humidity_mean_pct": 81.03,
+    "rainfall_total_mm": 1248.03
+  },
+  {
+    "district_name": "Dr. B.R. Ambedkar Konaseema",
+    "agro_climatic_zone": "Godavari",
+    "season": "Rabi",
+    "temp_mean_c": 24.76,
+    "temp_max_c": 34.21,
+    "temp_min_c": 16.5,
+    "humidity_mean_pct": 78.35,
+    "rainfall_total_mm": 183.73
+  },
+  {
+    "district_name": "East Godavari",
+    "agro_climatic_zone": "Godavari",
+    "season": "Kharif",
+    "temp_mean_c": 28.43,
+    "temp_max_c": 39.41,
+    "temp_min_c": 23.09,
+    "humidity_mean_pct": 80.85,
+    "rainfall_total_mm": 1400.6
+  },
+  {
+    "district_name": "East Godavari",
+    "agro_climatic_zone": "Godavari",
+    "season": "Rabi",
+    "temp_mean_c": 25.26,
+    "temp_max_c": 35.97,
+    "temp_min_c": 16.99,
+    "humidity_mean_pct": 73.07,
+    "rainfall_total_mm": 118.87
+  },
+  {
+    "district_name": "Eluru",
+    "agro_climatic_zone": "Godavari",
+    "season": "Kharif",
+    "temp_mean_c": 28.69,
+    "temp_max_c": 40.74,
+    "temp_min_c": 22.33,
+    "humidity_mean_pct": 77.74,
+    "rainfall_total_mm": 1174.86
+  },
+  {
+    "district_name": "Eluru",
+    "agro_climatic_zone": "Godavari",
+    "season": "Rabi",
+    "temp_mean_c": 25.48,
+    "temp_max_c": 37.13,
+    "temp_min_c": 15.9,
+    "humidity_mean_pct": 71.48,
+    "rainfall_total_mm": 121.0
+  },
+  {
+    "district_name": "Guntur",
+    "agro_climatic_zone": "Krishna",
+    "season": "Kharif",
+    "temp_mean_c": 29.07,
+    "temp_max_c": 41.46,
+    "temp_min_c": 22.06,
+    "humidity_mean_pct": 74.13,
+    "rainfall_total_mm": 1028.79
+  },
+  {
+    "district_name": "Guntur",
+    "agro_climatic_zone": "Krishna",
+    "season": "Rabi",
+    "temp_mean_c": 25.42,
+    "temp_max_c": 37.31,
+    "temp_min_c": 15.94,
+    "humidity_mean_pct": 73.41,
+    "rainfall_total_mm": 159.99
+  },
+  {
+    "district_name": "Kakinada",
+    "agro_climatic_zone": "Godavari",
+    "season": "Kharif",
+    "temp_mean_c": 28.59,
+    "temp_max_c": 40.31,
+    "temp_min_c": 22.76,
+    "humidity_mean_pct": 80.09,
+    "rainfall_total_mm": 1165.21
+  },
+  {
+    "district_name": "Kakinada",
+    "agro_climatic_zone": "Godavari",
+    "season": "Rabi",
+    "temp_mean_c": 24.94,
+    "temp_max_c": 35.03,
+    "temp_min_c": 16.79,
+    "humidity_mean_pct": 76.16,
+    "rainfall_total_mm": 156.5
+  },
+  {
+    "district_name": "Krishna",
+    "agro_climatic_zone": "Krishna",
+    "season": "Kharif",
+    "temp_mean_c": 28.92,
+    "temp_max_c": 40.9,
+    "temp_min_c": 21.83,
+    "humidity_mean_pct": 77.31,
+    "rainfall_total_mm": 1148.23
+  },
+  {
+    "district_name": "Krishna",
+    "agro_climatic_zone": "Krishna",
+    "season": "Rabi",
+    "temp_mean_c": 25.06,
+    "temp_max_c": 34.14,
+    "temp_min_c": 16.0,
+    "humidity_mean_pct": 78.02,
+    "rainfall_total_mm": 185.44
+  },
+  {
+    "district_name": "Kurnool",
+    "agro_climatic_zone": "Scarce Rainfall",
+    "season": "Kharif",
+    "temp_mean_c": 27.54,
+    "temp_max_c": 39.08,
+    "temp_min_c": 19.72,
+    "humidity_mean_pct": 71.75,
+    "rainfall_total_mm": 750.28
+  },
+  {
+    "district_name": "Kurnool",
+    "agro_climatic_zone": "Scarce Rainfall",
+    "season": "Rabi",
+    "temp_mean_c": 25.43,
+    "temp_max_c": 36.79,
+    "temp_min_c": 14.74,
+    "humidity_mean_pct": 59.1,
+    "rainfall_total_mm": 49.95
+  },
+  {
+    "district_name": "NTR",
+    "agro_climatic_zone": "Krishna",
+    "season": "Kharif",
+    "temp_mean_c": 29.03,
+    "temp_max_c": 41.29,
+    "temp_min_c": 22.06,
+    "humidity_mean_pct": 75.73,
+    "rainfall_total_mm": 1024.61
+  },
+  {
+    "district_name": "NTR",
+    "agro_climatic_zone": "Krishna",
+    "season": "Rabi",
+    "temp_mean_c": 25.62,
+    "temp_max_c": 36.87,
+    "temp_min_c": 16.37,
+    "humidity_mean_pct": 72.36,
+    "rainfall_total_mm": 113.6
+  },
+  {
+    "district_name": "Nandyal",
+    "agro_climatic_zone": "Scarce Rainfall",
+    "season": "Kharif",
+    "temp_mean_c": 28.13,
+    "temp_max_c": 40.88,
+    "temp_min_c": 19.68,
+    "humidity_mean_pct": 72.63,
+    "rainfall_total_mm": 900.53
+  },
+  {
+    "district_name": "Nandyal",
+    "agro_climatic_zone": "Scarce Rainfall",
+    "season": "Rabi",
+    "temp_mean_c": 25.67,
+    "temp_max_c": 38.15,
+    "temp_min_c": 14.42,
+    "humidity_mean_pct": 63.03,
+    "rainfall_total_mm": 85.28
+  },
+  {
+    "district_name": "Palnadu",
+    "agro_climatic_zone": "Krishna",
+    "season": "Kharif",
+    "temp_mean_c": 29.14,
+    "temp_max_c": 41.24,
+    "temp_min_c": 22.01,
+    "humidity_mean_pct": 71.56,
+    "rainfall_total_mm": 881.3
+  },
+  {
+    "district_name": "Palnadu",
+    "agro_climatic_zone": "Krishna",
+    "season": "Rabi",
+    "temp_mean_c": 25.09,
+    "temp_max_c": 36.92,
+    "temp_min_c": 15.45,
+    "humidity_mean_pct": 73.52,
+    "rainfall_total_mm": 161.16
+  },
+  {
+    "district_name": "Parvathipuram Manyam",
+    "agro_climatic_zone": "North Coastal",
+    "season": "Kharif",
+    "temp_mean_c": 27.9,
+    "temp_max_c": 40.07,
+    "temp_min_c": 20.37,
+    "humidity_mean_pct": 82.73,
+    "rainfall_total_mm": 1502.6
+  },
+  {
+    "district_name": "Parvathipuram Manyam",
+    "agro_climatic_zone": "North Coastal",
+    "season": "Rabi",
+    "temp_mean_c": 23.77,
+    "temp_max_c": 36.89,
+    "temp_min_c": 11.69,
+    "humidity_mean_pct": 68.25,
+    "rainfall_total_mm": 121.07
+  },
+  {
+    "district_name": "Prakasam",
+    "agro_climatic_zone": "Southern",
+    "season": "Kharif",
+    "temp_mean_c": 29.66,
+    "temp_max_c": 41.45,
+    "temp_min_c": 22.27,
+    "humidity_mean_pct": 70.13,
+    "rainfall_total_mm": 808.04
+  },
+  {
+    "district_name": "Prakasam",
+    "agro_climatic_zone": "Southern",
+    "season": "Rabi",
+    "temp_mean_c": 24.97,
+    "temp_max_c": 35.3,
+    "temp_min_c": 16.63,
+    "humidity_mean_pct": 79.2,
+    "rainfall_total_mm": 299.63
+  },
+  {
+    "district_name": "Sri Potti Sriramulu Nellore",
+    "agro_climatic_zone": "Southern",
+    "season": "Kharif",
+    "temp_mean_c": 29.75,
+    "temp_max_c": 41.06,
+    "temp_min_c": 21.79,
+    "humidity_mean_pct": 69.08,
+    "rainfall_total_mm": 708.09
+  },
+  {
+    "district_name": "Sri Potti Sriramulu Nellore",
+    "agro_climatic_zone": "Southern",
+    "season": "Rabi",
+    "temp_mean_c": 24.76,
+    "temp_max_c": 35.01,
+    "temp_min_c": 16.5,
+    "humidity_mean_pct": 81.02,
+    "rainfall_total_mm": 466.33
+  },
+  {
+    "district_name": "Sri Sathya Sai",
+    "agro_climatic_zone": "Scarce Rainfall",
+    "season": "Kharif",
+    "temp_mean_c": 26.31,
+    "temp_max_c": 36.81,
+    "temp_min_c": 18.8,
+    "humidity_mean_pct": 70.83,
+    "rainfall_total_mm": 658.84
+  },
+  {
+    "district_name": "Sri Sathya Sai",
+    "agro_climatic_zone": "Scarce Rainfall",
+    "season": "Rabi",
+    "temp_mean_c": 24.11,
+    "temp_max_c": 35.67,
+    "temp_min_c": 14.64,
+    "humidity_mean_pct": 63.27,
+    "rainfall_total_mm": 146.39
+  },
+  {
+    "district_name": "Srikakulam",
+    "agro_climatic_zone": "North Coastal",
+    "season": "Kharif",
+    "temp_mean_c": 28.24,
+    "temp_max_c": 37.67,
+    "temp_min_c": 21.79,
+    "humidity_mean_pct": 83.21,
+    "rainfall_total_mm": 1214.34
+  },
+  {
+    "district_name": "Srikakulam",
+    "agro_climatic_zone": "North Coastal",
+    "season": "Rabi",
+    "temp_mean_c": 23.54,
+    "temp_max_c": 33.91,
+    "temp_min_c": 13.23,
+    "humidity_mean_pct": 76.75,
+    "rainfall_total_mm": 157.46
+  },
+  {
+    "district_name": "Tirupati",
+    "agro_climatic_zone": "Southern",
+    "season": "Kharif",
+    "temp_mean_c": 28.67,
+    "temp_max_c": 39.96,
+    "temp_min_c": 20.73,
+    "humidity_mean_pct": 68.07,
+    "rainfall_total_mm": 679.11
+  },
+  {
+    "district_name": "Tirupati",
+    "agro_climatic_zone": "Southern",
+    "season": "Rabi",
+    "temp_mean_c": 23.89,
+    "temp_max_c": 35.01,
+    "temp_min_c": 15.0,
+    "humidity_mean_pct": 77.8,
+    "rainfall_total_mm": 383.33
+  },
+  {
+    "district_name": "Visakhapatnam",
+    "agro_climatic_zone": "North Coastal",
+    "season": "Kharif",
+    "temp_mean_c": 28.28,
+    "temp_max_c": 38.51,
+    "temp_min_c": 22.36,
+    "humidity_mean_pct": 81.75,
+    "rainfall_total_mm": 1186.1
+  },
+  {
+    "district_name": "Visakhapatnam",
+    "agro_climatic_zone": "North Coastal",
+    "season": "Rabi",
+    "temp_mean_c": 24.17,
+    "temp_max_c": 33.71,
+    "temp_min_c": 15.13,
+    "humidity_mean_pct": 75.98,
+    "rainfall_total_mm": 167.75
+  },
+  {
+    "district_name": "Vizianagaram",
+    "agro_climatic_zone": "North Coastal",
+    "season": "Kharif",
+    "temp_mean_c": 28.19,
+    "temp_max_c": 39.89,
+    "temp_min_c": 21.51,
+    "humidity_mean_pct": 81.33,
+    "rainfall_total_mm": 1389.73
+  },
+  {
+    "district_name": "Vizianagaram",
+    "agro_climatic_zone": "North Coastal",
+    "season": "Rabi",
+    "temp_mean_c": 23.54,
+    "temp_max_c": 35.36,
+    "temp_min_c": 13.64,
+    "humidity_mean_pct": 76.25,
+    "rainfall_total_mm": 180.8
+  },
+  {
+    "district_name": "West Godavari",
+    "agro_climatic_zone": "Godavari",
+    "season": "Kharif",
+    "temp_mean_c": 28.68,
+    "temp_max_c": 40.53,
+    "temp_min_c": 22.61,
+    "humidity_mean_pct": 79.12,
+    "rainfall_total_mm": 1301.33
+  },
+  {
+    "district_name": "West Godavari",
+    "agro_climatic_zone": "Godavari",
+    "season": "Rabi",
+    "temp_mean_c": 25.2,
+    "temp_max_c": 35.26,
+    "temp_min_c": 16.89,
+    "humidity_mean_pct": 75.02,
+    "rainfall_total_mm": 148.09
+  },
+  {
+    "district_name": "YSR Kadapa",
+    "agro_climatic_zone": "Southern",
+    "season": "Kharif",
+    "temp_mean_c": 28.94,
+    "temp_max_c": 40.01,
+    "temp_min_c": 20.43,
+    "humidity_mean_pct": 65.81,
+    "rainfall_total_mm": 520.77
+  },
+  {
+    "district_name": "YSR Kadapa",
+    "agro_climatic_zone": "Southern",
+    "season": "Rabi",
+    "temp_mean_c": 25.19,
+    "temp_max_c": 37.7,
+    "temp_min_c": 15.34,
+    "humidity_mean_pct": 69.21,
+    "rainfall_total_mm": 208.14
+  }
+]

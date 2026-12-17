@@ -6,7 +6,7 @@ const WeatherCard = ({ day, icon }) => {
   return (
     <div className="weather-card">
       <div className="weather-card-date">
-        {new Date(day.date).toLocaleDateString('en-IN', { 
+        {new Date(`${day.date}T00:00:00`).toLocaleDateString('en-IN', { 
           weekday: 'short', 
           day: 'numeric', 
           month: 'short' 

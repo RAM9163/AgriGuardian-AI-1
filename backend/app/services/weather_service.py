@@ -1,596 +1,347 @@
-# weather service
-import requests
-import os
+"""
+Weather Service for AgriGuardian AI (Andhra Pradesh).
+- Live Weather & 7-Day Forecast: Open-Meteo Forecast API (CC BY 4.0) using exact AP district coordinates.
+- Historical Weather Analysis: Verified 2019-2025 daily & seasonal AP district archive in SQLite.
+No random/mock weather numbers are ever generated.
+"""
 import logging
-from typing import Dict, Any, Optional, List
-from datetime import datetime, timedelta
-import json
-from functools import lru_cache
 import time
+from datetime import datetime, timezone
+from typing import Any, Dict, List, Optional
 
-# Configure logging
-logging.basicConfig(level=logging.INFO)
+import requests
+
+from app.core.config import settings
+from app.db.database import get_connection
+
 logger = logging.getLogger(__name__)
 
-# OpenWeatherMap API configuration
-API_KEY = os.getenv("OPENWEATHER_API_KEY", "YOUR_OPENWEATHER_API_KEY")
-BASE_URL = "https://api.openweathermap.org/data/2.5"
-GEOCODING_URL = "http://api.openweathermap.org/geo/1.0/direct"
+CACHE_DURATION = 20 * 60
+_weather_cache: Dict[str, tuple[Dict[str, Any], float]] = {}
 
-# Cache settings
-CACHE_DURATION = 30 * 60  # 30 minutes in seconds
-_cache = {}
-
-# Default locations for India (major agricultural regions)
-DEFAULT_LOCATIONS = [
-    {"city": "Punjab", "state": "Punjab", "lat": 31.1471, "lon": 75.3412},
-    {"city": "Haryana", "state": "Haryana", "lat": 29.0588, "lon": 76.0856},
-    {"city": "Uttar Pradesh", "state": "Uttar Pradesh", "lat": 26.8467, "lon": 80.9462},
-    {"city": "Maharashtra", "state": "Maharashtra", "lat": 19.7515, "lon": 75.7139},
-    {"city": "Karnataka", "state": "Karnataka", "lat": 15.3173, "lon": 75.7139},
-    {"city": "Tamil Nadu", "state": "Tamil Nadu", "lat": 11.1271, "lon": 78.6569},
-    {"city": "Madhya Pradesh", "state": "Madhya Pradesh", "lat": 22.9734, "lon": 78.6569},
-    {"city": "Bihar", "state": "Bihar", "lat": 25.0961, "lon": 85.3131},
-    {"city": "West Bengal", "state": "West Bengal", "lat": 22.9868, "lon": 87.8550},
-    {"city": "Gujarat", "state": "Gujarat", "lat": 22.2587, "lon": 71.1924}
-]
-
-# Farming advice based on weather conditions
-FARMING_ADVICE = {
-    "rain": {
-        "light": "Light rain expected. Good for sowing. Ensure proper drainage.",
-        "moderate": "Moderate rainfall. Avoid irrigation. Check for waterlogging.",
-        "heavy": "Heavy rain warning! Postpone harvesting. Protect young plants."
-    },
-    "temperature": {
-        "cold": "Low temperature. Protect sensitive crops with covers. Delay irrigation.",
-        "mild": "Ideal temperature for most crops. Good for farming activities.",
-        "hot": "High temperature. Increase irrigation. Use mulch to retain moisture.",
-        "extreme": "Extreme heat! Provide shade for vegetables. Avoid working midday."
-    },
-    "humidity": {
-        "low": "Low humidity. Increase irrigation frequency. Watch for pests.",
-        "moderate": "Moderate humidity. Good conditions for most crops.",
-        "high": "High humidity. Monitor for fungal diseases. Ensure air circulation."
-    },
-    "wind": {
-        "low": "Light winds. Good for spraying pesticides.",
-        "moderate": "Moderate winds. Avoid spraying. Check for wind damage.",
-        "high": "Strong winds! Secure stakes and trellises. Protect young plants."
-    }
+WMO_WEATHER_CODES = {
+    0: ("Clear", "☀️"),
+    1: ("Mainly Clear", "🌤️"),
+    2: ("Partly Cloudy", "⛅"),
+    3: ("Cloudy", "☁️"),
+    45: ("Foggy", "🌫️"),
+    48: ("Foggy", "🌫️"),
+    51: ("Light Drizzle", "🌦️"),
+    53: ("Moderate Drizzle", "🌦️"),
+    55: ("Dense Drizzle", "🌧️"),
+    61: ("Light Rain", "🌧️"),
+    63: ("Moderate Rain", "🌧️"),
+    65: ("Heavy Rain", "🌧️"),
+    80: ("Rain Showers", "🌦️"),
+    81: ("Heavy Showers", "🌧️"),
+    82: ("Violent Showers", "⛈️"),
+    95: ("Thunderstorm", "⛈️"),
+    96: ("Thunderstorm with Hail", "⛈️"),
+    99: ("Severe Thunderstorm", "⛈️"),
 }
 
 
-def get_weather(city: str, country_code: str = "IN") -> Dict[str, Any]:
-    """
-    Get current weather for a city
-    
-    Args:
-        city: City name
-        country_code: Country code (default: IN for India)
-    
-    Returns:
-        Dictionary with weather data
-    """
+def resolve_ap_district(district_or_query: Optional[str]) -> Optional[Dict[str, Any]]:
+    """Resolve an Andhra Pradesh district (by name or HQ) from SQLite."""
+    conn = get_connection()
     try:
-        # Check cache first
-        cache_key = f"weather_{city}_{country_code}"
-        cached_data = _get_from_cache(cache_key)
-        if cached_data:
-            logger.info(f"Returning cached weather data for {city}")
-            return cached_data
-        
-        logger.info(f"Fetching weather data for {city}, {country_code}")
-        
-        # First, get coordinates for the city
-        coords = get_coordinates(city, country_code)
-        
-        if not coords:
-            # Fallback to direct city query
-            url = f"{BASE_URL}/weather?q={city},{country_code}&appid={API_KEY}&units=metric"
-        else:
-            # Use coordinates for more accurate data
-            url = f"{BASE_URL}/weather?lat={coords['lat']}&lon={coords['lon']}&appid={API_KEY}&units=metric"
-        
-        response = requests.get(url, timeout=10)
-        response.raise_for_status()
-        
-        data = response.json()
-        
-        # Process and enhance weather data
-        weather_data = _process_weather_data(data, city)
-        
-        # Cache the result
-        _add_to_cache(cache_key, weather_data)
-        
-        return weather_data
-        
-    except requests.exceptions.RequestException as e:
-        logger.error(f"API request failed for {city}: {str(e)}")
-        return _get_fallback_weather(city)
-        
-    except KeyError as e:
-        logger.error(f"Unexpected API response format for {city}: {str(e)}")
-        return _get_fallback_weather(city)
-        
-    except Exception as e:
-        logger.error(f"Unexpected error for {city}: {str(e)}")
-        return _get_fallback_weather(city)
+        if not district_or_query:
+            row = conn.execute("SELECT * FROM districts WHERE name = 'Guntur'").fetchone()
+            return dict(row) if row else None
+
+        q = district_or_query.strip()
+        aliases = {
+            "vijayawada": "NTR",
+            "amaravati": "Guntur",
+            "rajahmundry": "East Godavari",
+            "rajamahendravaram": "East Godavari",
+            "nellore": "Sri Potti Sriramulu Nellore",
+            "kadapa": "YSR Kadapa",
+            "anantapur": "Ananthapuramu",
+            "vizag": "Visakhapatnam",
+            "paderu": "Alluri Sitharama Raju",
+            "ongole": "Prakasam",
+            "machilipatnam": "Krishna",
+            "narasaraopet": "Palnadu",
+            "amalapuram": "Dr. B.R. Ambedkar Konaseema",
+            "bhimavaram": "West Godavari",
+            "rayachoti": "Annamayya",
+            "puttaparthi": "Sri Sathya Sai",
+        }
+        mapped = aliases.get(q.lower(), q)
+        row = conn.execute(
+            "SELECT * FROM districts WHERE LOWER(name) = LOWER(?) OR LOWER(headquarters) = LOWER(?)",
+            (mapped, q),
+        ).fetchone()
+        return dict(row) if row else None
+    finally:
+        conn.close()
 
 
-def get_weather_by_coords(lat: float, lon: float, location_name: str = None) -> Dict[str, Any]:
-    """
-    Get current weather by coordinates
-    
-    Args:
-        lat: Latitude
-        lon: Longitude
-        location_name: Optional location name
-    
-    Returns:
-        Dictionary with weather data
-    """
-    try:
-        cache_key = f"weather_coords_{lat}_{lon}"
-        cached_data = _get_from_cache(cache_key)
-        if cached_data:
-            return cached_data
-        
-        url = f"{BASE_URL}/weather?lat={lat}&lon={lon}&appid={API_KEY}&units=metric"
-        
-        response = requests.get(url, timeout=10)
-        response.raise_for_status()
-        
-        data = response.json()
-        
-        location = location_name or data.get("name", "Unknown location")
-        weather_data = _process_weather_data(data, location)
-        
-        _add_to_cache(cache_key, weather_data)
-        
-        return weather_data
-        
-    except Exception as e:
-        logger.error(f"Error fetching weather by coordinates: {str(e)}")
-        return _get_fallback_weather(location_name or "your location")
+def _map_wmo(code: Optional[int]) -> tuple[str, str]:
+    if code is None:
+        return "Partly Cloudy", "🌤️"
+    return WMO_WEATHER_CODES.get(int(code), ("Partly Cloudy", "🌤️"))
 
 
-def get_forecast(city: str, days: int = 5, country_code: str = "IN") -> Dict[str, Any]:
-    """
-    Get weather forecast for a city
-    
-    Args:
-        city: City name
-        days: Number of days (1-7)
-        country_code: Country code
-    
-    Returns:
-        Dictionary with forecast data
-    """
-    try:
-        # Validate days
-        days = min(max(days, 1), 7)
-        
-        cache_key = f"forecast_{city}_{country_code}_{days}"
-        cached_data = _get_from_cache(cache_key)
-        if cached_data:
-            return cached_data
-        
-        logger.info(f"Fetching {days}-day forecast for {city}")
-        
-        # Get coordinates first
-        coords = get_coordinates(city, country_code)
-        
-        if not coords:
-            url = f"{BASE_URL}/forecast?q={city},{country_code}&appid={API_KEY}&units=metric&cnt={days*8}"
-        else:
-            url = f"{BASE_URL}/forecast?lat={coords['lat']}&lon={coords['lon']}&appid={API_KEY}&units=metric&cnt={days*8}"
-        
-        response = requests.get(url, timeout=10)
-        response.raise_for_status()
-        
-        data = response.json()
-        
-        # Process forecast data
-        forecast_data = _process_forecast_data(data, city, days)
-        
-        _add_to_cache(cache_key, forecast_data)
-        
-        return forecast_data
-        
-    except Exception as e:
-        logger.error(f"Error fetching forecast for {city}: {str(e)}")
-        return _get_fallback_forecast(city, days)
+def generate_farming_advice(temp: float, humidity: float, rain_mm: float, wind_kmh: float, rain_prob: float = 0) -> str:
+    parts = []
+    if rain_mm >= 15 or rain_prob >= 70:
+        parts.append("Heavy rain expected: ensure field drainage, delay pesticide spraying, and protect harvested produce.")
+    elif rain_mm > 1 or rain_prob >= 40:
+        parts.append("Light-to-moderate rain likely: avoid unnecessary irrigation.")
+    elif temp >= 38:
+        parts.append("High heat stress risk: schedule irrigation in early morning/evening and use mulching.")
+    elif temp <= 16:
+        parts.append("Cool night conditions: monitor pulses for powdery mildew and protect tender seedlings.")
+    else:
+        parts.append("Favorable temperature for routine field operations.")
+
+    if humidity >= 80:
+        parts.append("High humidity increases fungal/foliar disease risk (monitor Blackgram, Chilli, and Paddy).")
+    elif humidity < 35:
+        parts.append("Low humidity: check soil moisture closely and maintain irrigation intervals.")
+
+    if wind_kmh >= 25:
+        parts.append("Strong winds: avoid foliar spraying to prevent drift.")
+    return " ".join(parts)
 
 
-def get_coordinates(city: str, country_code: str = "IN") -> Optional[Dict[str, float]]:
-    """
-    Get coordinates for a city
-    
-    Args:
-        city: City name
-        country_code: Country code
-    
-    Returns:
-        Dictionary with lat and lon or None if not found
-    """
-    try:
-        url = f"{GEOCODING_URL}?q={city},{country_code}&limit=1&appid={API_KEY}"
-        
-        response = requests.get(url, timeout=5)
-        response.raise_for_status()
-        
-        data = response.json()
-        
-        if data and len(data) > 0:
-            return {
-                "lat": data[0]["lat"],
-                "lon": data[0]["lon"],
-                "name": data[0].get("name", city),
-                "state": data[0].get("state", ""),
-                "country": data[0].get("country", country_code)
-            }
-        
-        return None
-        
-    except Exception as e:
-        logger.error(f"Error getting coordinates for {city}: {str(e)}")
-        return None
+def get_live_weather_and_forecast(district_query: Optional[str] = "Guntur", days: int = 7) -> Dict[str, Any]:
+    """Fetch live current weather + N-day forecast from Open-Meteo for an AP district."""
+    days = min(max(int(days), 1), 7)
+    dist = resolve_ap_district(district_query)
+    if not dist:
+        raise ValueError(f"District '{district_query}' was not found among the 26 districts of Andhra Pradesh.")
 
+    cache_key = f"om_live_{dist['name']}_{days}"
+    cached = _weather_cache.get(cache_key)
+    if cached and (time.time() - cached[1] < CACHE_DURATION):
+        return cached[0]
 
-def _process_weather_data(data: Dict, location: str) -> Dict[str, Any]:
-    """
-    Process and enhance raw weather data
-    """
-    # Extract basic weather data
-    temp = data["main"]["temp"]
-    humidity = data["main"]["humidity"]
-    wind_speed = data["wind"]["speed"] * 3.6  # Convert m/s to km/h
-    weather_desc = data["weather"][0]["description"]
-    weather_main = data["weather"][0]["main"]
-    
-    # Get rain data if available
-    rain = data.get("rain", {}).get("1h", 0)
-    
-    # Calculate additional metrics
-    feels_like = data["main"]["feels_like"]
-    pressure = data["main"]["pressure"]
-    visibility = data.get("visibility", 10000) / 1000  # Convert to km
-    
-    # Generate farming advice
-    advice = _generate_farming_advice(temp, humidity, weather_main, wind_speed, rain)
-    
-    # Determine condition category
-    condition = _get_condition_category(weather_main, temp, rain)
-    
-    return {
-        "location": location,
-        "country": data.get("sys", {}).get("country", "IN"),
-        "coordinates": {
-            "lat": data["coord"]["lat"],
-            "lon": data["coord"]["lon"]
-        },
-        "temperature": round(temp, 1),
-        "feels_like": round(feels_like, 1),
-        "humidity": humidity,
-        "pressure": pressure,
-        "wind_speed": round(wind_speed, 1),
-        "wind_direction": data["wind"].get("deg", 0),
-        "rainfall": round(rain, 1),
-        "visibility": round(visibility, 1),
-        "condition": condition,
-        "description": weather_desc.capitalize(),
-        "icon": _get_weather_icon(weather_main),
-        "advice": advice,
-        "timestamp": datetime.now().isoformat(),
-        "sunrise": datetime.fromtimestamp(data["sys"]["sunrise"]).isoformat() if "sys" in data else None,
-        "sunset": datetime.fromtimestamp(data["sys"]["sunset"]).isoformat() if "sys" in data else None
+    params = {
+        "latitude": dist["latitude"],
+        "longitude": dist["longitude"],
+        "current": "temperature_2m,relative_humidity_2m,apparent_temperature,precipitation,rain,weather_code,wind_speed_10m,wind_direction_10m",
+        "daily": "weather_code,temperature_2m_max,temperature_2m_min,precipitation_sum,precipitation_probability_max,wind_speed_10m_max,relative_humidity_2m_mean",
+        "forecast_days": days,
+        "timezone": "Asia/Kolkata",
     }
 
+    try:
+        resp = requests.get(settings.OPEN_METEO_FORECAST_URL, params=params, timeout=12)
+        resp.raise_for_status()
+        payload = resp.json()
+    except Exception as exc:
+        logger.warning("Open-Meteo live forecast unavailable for %s: %s", dist["name"], exc)
+        baseline = get_historical_weather_summary(dist["name"])
+        return {
+            "live_weather_available": False,
+            "error": "Live Open-Meteo weather service is currently unreachable.",
+            "district": dist["name"],
+            "headquarters": dist["headquarters"],
+            "agro_climatic_zone": dist["agro_climatic_zone"],
+            "coordinates": {"lat": dist["latitude"], "lon": dist["longitude"]},
+            "historical_baseline": baseline.get("seasonal_averages", []),
+            "source": "Open-Meteo (Unavailable) / Local AP Historical Archive",
+            "timestamp": datetime.now(timezone.utc).isoformat(),
+        }
 
-def _process_forecast_data(data: Dict, location: str, days: int) -> Dict[str, Any]:
-    """
-    Process and enhance forecast data
-    """
-    forecast_list = []
-    
-    # Group by day
-    daily_data = {}
-    
-    for item in data["list"]:
-        dt = datetime.fromtimestamp(item["dt"])
-        date_str = dt.strftime("%Y-%m-%d")
-        
-        if date_str not in daily_data:
-            daily_data[date_str] = []
-        
-        daily_data[date_str].append(item)
-    
-    # Process each day
-    for date_str, items in list(daily_data.items())[:days]:
-        temps = [i["main"]["temp"] for i in items]
-        humidities = [i["main"]["humidity"] for i in items]
-        
-        # Get dominant weather condition
-        weather_counts = {}
-        for item in items:
-            condition = item["weather"][0]["main"]
-            weather_counts[condition] = weather_counts.get(condition, 0) + 1
-        
-        dominant_condition = max(weather_counts, key=weather_counts.get)
-        
-        # Calculate rain chance
-        rain_items = [i for i in items if i.get("rain", {}).get("3h", 0) > 0]
-        rain_chance = (len(rain_items) / len(items)) * 100
-        
-        # Get max/min temp
-        max_temp = max(temps)
-        min_temp = min(temps)
-        
-        # Generate daily advice
-        avg_temp = (max_temp + min_temp) / 2
-        avg_humidity = sum(humidities) / len(humidities)
-        advice = _generate_farming_advice(avg_temp, avg_humidity, dominant_condition, 10, rain_chance/100)
-        
+    cur = payload.get("current", {})
+    cur_cond, cur_icon = _map_wmo(cur.get("weather_code"))
+    cur_temp = float(cur.get("temperature_2m", 0.0))
+    cur_hum = float(cur.get("relative_humidity_2m", 0.0))
+    cur_rain = float(cur.get("precipitation", 0.0))
+    cur_wind = float(cur.get("wind_speed_10m", 0.0))
+
+    daily = payload.get("daily", {})
+    dates = daily.get("time", [])
+    forecast_list: List[Dict[str, Any]] = []
+    for i, dt in enumerate(dates):
+        w_code = daily.get("weather_code", [None] * len(dates))[i]
+        cond, icon = _map_wmo(w_code)
+        tmax = daily.get("temperature_2m_max", [None] * len(dates))[i]
+        tmin = daily.get("temperature_2m_min", [None] * len(dates))[i]
+        rain_sum = daily.get("precipitation_sum", [0.0] * len(dates))[i] or 0.0
+        rain_prob = daily.get("precipitation_probability_max", [0] * len(dates))[i] or 0
+        wind_max = daily.get("wind_speed_10m_max", [0.0] * len(dates))[i] or 0.0
+        hum_mean = daily.get("relative_humidity_2m_mean", [cur_hum] * len(dates))[i] or cur_hum
+        avg_t = ((tmax or cur_temp) + (tmin or cur_temp)) / 2.0
+
         forecast_list.append({
-            "date": date_str,
-            "day": datetime.strptime(date_str, "%Y-%m-%d").strftime("%A"),
-            "max_temp": round(max_temp, 1),
-            "min_temp": round(min_temp, 1),
-            "avg_temp": round(avg_temp, 1),
-            "humidity": round(avg_humidity),
-            "condition": dominant_condition,
-            "description": items[0]["weather"][0]["description"].capitalize(),
-            "icon": _get_weather_icon(dominant_condition),
-            "rain_chance": round(rain_chance),
-            "wind_speed": round(items[0]["wind"]["speed"] * 3.6, 1),
-            "advice": advice
+            "date": dt,
+            "day": datetime.strptime(dt, "%Y-%m-%d").strftime("%A"),
+            "max_temp": round(float(tmax), 1) if tmax is not None else None,
+            "min_temp": round(float(tmin), 1) if tmin is not None else None,
+            "avg_temp": round(avg_t, 1),
+            "humidity": round(float(hum_mean)),
+            "rainfall_mm": round(float(rain_sum), 1),
+            "rain_chance": int(rain_prob),
+            "wind_speed": round(float(wind_max), 1),
+            "condition": cond,
+            "icon": icon,
+            "advice": generate_farming_advice(avg_t, float(hum_mean), float(rain_sum), float(wind_max), float(rain_prob)),
         })
-    
-    return {
-        "location": location,
-        "country": data.get("city", {}).get("country", "IN"),
-        "coordinates": {
-            "lat": data["city"]["coord"]["lat"],
-            "lon": data["city"]["coord"]["lon"]
+
+    result = {
+        "live_weather_available": True,
+        "district": dist["name"],
+        "location": f"{dist['name']}, Andhra Pradesh",
+        "headquarters": dist["headquarters"],
+        "agro_climatic_zone": dist["agro_climatic_zone"],
+        "coordinates": {"lat": dist["latitude"], "lon": dist["longitude"]},
+        "current": {
+            "temperature": round(cur_temp, 1),
+            "feels_like": round(float(cur.get("apparent_temperature", cur_temp)), 1),
+            "humidity": round(cur_hum),
+            "rainfall": round(cur_rain, 1),
+            "wind_speed": round(cur_wind, 1),
+            "wind_direction": cur.get("wind_direction_10m", 0),
+            "condition": cur_cond,
+            "icon": cur_icon,
+            "rain_chance": forecast_list[0]["rain_chance"] if forecast_list else 0,
+            "advice": generate_farming_advice(cur_temp, cur_hum, cur_rain, cur_wind),
         },
+        "temperature": round(cur_temp, 1),
+        "humidity": round(cur_hum),
+        "rainfall": round(cur_rain, 1),
+        "wind_speed": round(cur_wind, 1),
+        "condition": cur_cond,
+        "icon": cur_icon,
+        "rain_chance": forecast_list[0]["rain_chance"] if forecast_list else 0,
+        "advice": generate_farming_advice(cur_temp, cur_hum, cur_rain, cur_wind),
         "forecast": forecast_list,
-        "generated_at": datetime.now().isoformat()
+        "source": "Open-Meteo Forecast API (CC BY 4.0)",
+        "attribution": "Weather data by Open-Meteo.com",
+        "timestamp": datetime.now(timezone.utc).isoformat(),
     }
+    _weather_cache[cache_key] = (result, time.time())
+    return result
 
 
-def _generate_farming_advice(temp: float, humidity: float, condition: str, wind_speed: float, rain: float) -> str:
-    """
-    Generate farming advice based on weather conditions
-    """
-    advice_parts = []
-    
-    # Temperature advice
-    if temp < 10:
-        advice_parts.append(FARMING_ADVICE["temperature"]["cold"])
-    elif temp < 20:
-        advice_parts.append(FARMING_ADVICE["temperature"]["mild"])
-    elif temp < 35:
-        advice_parts.append(FARMING_ADVICE["temperature"]["hot"])
-    else:
-        advice_parts.append(FARMING_ADVICE["temperature"]["extreme"])
-    
-    # Humidity advice
-    if humidity < 30:
-        advice_parts.append(FARMING_ADVICE["humidity"]["low"])
-    elif humidity < 60:
-        advice_parts.append(FARMING_ADVICE["humidity"]["moderate"])
-    else:
-        advice_parts.append(FARMING_ADVICE["humidity"]["high"])
-    
-    # Rain advice
-    if rain > 10:
-        advice_parts.append(FARMING_ADVICE["rain"]["heavy"])
-    elif rain > 2:
-        advice_parts.append(FARMING_ADVICE["rain"]["moderate"])
-    elif rain > 0:
-        advice_parts.append(FARMING_ADVICE["rain"]["light"])
-    
-    # Wind advice
-    if wind_speed < 10:
-        advice_parts.append(FARMING_ADVICE["wind"]["low"])
-    elif wind_speed < 30:
-        advice_parts.append(FARMING_ADVICE["wind"]["moderate"])
-    else:
-        advice_parts.append(FARMING_ADVICE["wind"]["high"])
-    
-    return " ".join(advice_parts)
+def get_historical_weather_summary(
+    district_query: Optional[str] = "Guntur",
+    year: Optional[int] = None,
+    season: Optional[str] = None,
+) -> Dict[str, Any]:
+    """Query verified 2019-2025 Andhra Pradesh historical weather data from SQLite."""
+    dist = resolve_ap_district(district_query)
+    if not dist:
+        raise ValueError(f"District '{district_query}' is not a valid Andhra Pradesh district.")
 
-
-def _get_condition_category(condition: str, temp: float, rain: float) -> str:
-    """
-    Categorize weather condition
-    """
-    condition_lower = condition.lower()
-    
-    if "rain" in condition_lower or "drizzle" in condition_lower or rain > 0:
-        return "Rainy"
-    elif "cloud" in condition_lower:
-        return "Cloudy"
-    elif "clear" in condition_lower or "sun" in condition_lower:
-        return "Sunny" if temp > 20 else "Clear"
-    elif "storm" in condition_lower or "thunder" in condition_lower:
-        return "Thunderstorm"
-    elif "snow" in condition_lower:
-        return "Snowy"
-    elif "fog" in condition_lower or "mist" in condition_lower:
-        return "Foggy"
-    else:
-        return "Partly Cloudy"
-
-
-def _get_weather_icon(condition: str) -> str:
-    """
-    Get emoji icon for weather condition
-    """
-    icons = {
-        "Clear": "☀️",
-        "Sunny": "☀️",
-        "Clouds": "☁️",
-        "Cloudy": "☁️",
-        "Partly Cloudy": "⛅",
-        "Rain": "🌧️",
-        "Rainy": "🌧️",
-        "Drizzle": "🌦️",
-        "Thunderstorm": "⛈️",
-        "Snow": "❄️",
-        "Snowy": "❄️",
-        "Mist": "🌫️",
-        "Fog": "🌫️",
-        "Foggy": "🌫️",
-        "Haze": "🌫️",
-        "Windy": "💨"
-    }
-    return icons.get(condition, "🌤️")
-
-
-def _get_from_cache(key: str) -> Optional[Dict]:
-    """
-    Get data from cache if not expired
-    """
-    if key in _cache:
-        data, timestamp = _cache[key]
-        if time.time() - timestamp < CACHE_DURATION:
-            return data
-        else:
-            del _cache[key]
-    return None
-
-
-def _add_to_cache(key: str, data: Dict):
-    """
-    Add data to cache with timestamp
-    """
-    _cache[key] = (data, time.time())
-
-
-def _get_fallback_weather(location: str) -> Dict[str, Any]:
-    """
-    Get fallback weather data when API fails
-    """
-    logger.warning(f"Using fallback weather data for {location}")
-    
-    import random
-    
-    conditions = ["Sunny", "Partly Cloudy", "Cloudy", "Rainy"]
-    condition = random.choice(conditions)
-    
-    temp = random.randint(20, 35)
-    humidity = random.randint(40, 85)
-    
-    return {
-        "location": location,
-        "temperature": temp,
-        "feels_like": temp - 2,
-        "humidity": humidity,
-        "wind_speed": random.randint(5, 20),
-        "condition": condition,
-        "description": condition,
-        "icon": _get_weather_icon(condition),
-        "advice": _generate_farming_advice(temp, humidity, condition, 10, 0),
-        "timestamp": datetime.now().isoformat(),
-        "is_fallback": True,
-        "message": "Using approximate data. Please try again later."
-    }
-
-
-def _get_fallback_forecast(location: str, days: int) -> Dict[str, Any]:
-    """
-    Get fallback forecast data when API fails
-    """
-    import random
-    from datetime import timedelta
-    
-    forecast = []
-    current_date = datetime.now()
-    
-    for i in range(days):
-        date = current_date + timedelta(days=i)
-        condition = random.choice(["Sunny", "Partly Cloudy", "Cloudy", "Rainy"])
-        
-        forecast.append({
-            "date": date.strftime("%Y-%m-%d"),
-            "day": date.strftime("%A"),
-            "max_temp": random.randint(28, 38),
-            "min_temp": random.randint(18, 25),
-            "humidity": random.randint(40, 85),
-            "condition": condition,
-            "rain_chance": random.randint(0, 80) if condition == "Rainy" else random.randint(0, 30),
-            "icon": _get_weather_icon(condition)
-        })
-    
-    return {
-        "location": location,
-        "forecast": forecast,
-        "generated_at": datetime.now().isoformat(),
-        "is_fallback": True,
-        "message": "Using approximate forecast. Please try again later."
-    }
-
-
-def get_agricultural_zones() -> List[Dict[str, Any]]:
-    """
-    Get list of major agricultural zones in India
-    """
-    return DEFAULT_LOCATIONS
-
-
-def get_weather_alerts(city: str) -> List[Dict[str, Any]]:
-    """
-    Get weather alerts for farming
-    """
-    alerts = []
-    
+    conn = get_connection()
     try:
-        weather = get_weather(city)
-        
-        # Check for extreme conditions
-        if weather["temperature"] > 40:
-            alerts.append({
-                "type": "heat_wave",
-                "severity": "high",
-                "message": "Extreme heat! Protect crops from sun damage.",
-                "action": "Provide shade, increase irrigation"
-            })
-        
-        if weather["temperature"] < 5:
-            alerts.append({
-                "type": "cold_wave",
-                "severity": "high",
-                "message": "Freezing temperatures expected!",
-                "action": "Cover sensitive crops, use mulch"
-            })
-        
-        if weather["wind_speed"] > 40:
-            alerts.append({
-                "type": "strong_winds",
-                "severity": "moderate",
-                "message": "Strong winds expected.",
-                "action": "Secure stakes and trellises"
-            })
-        
-        if weather.get("rainfall", 0) > 50:
-            alerts.append({
-                "type": "heavy_rain",
-                "severity": "high",
-                "message": "Heavy rainfall warning!",
-                "action": "Ensure proper drainage, avoid fieldwork"
-            })
-        
-        if weather["humidity"] > 85 and weather["temperature"] > 25:
-            alerts.append({
-                "type": "disease_risk",
-                "severity": "moderate",
-                "message": "High risk of fungal diseases.",
-                "action": "Monitor crops closely, apply preventive sprays"
-            })
-        
-    except Exception as e:
-        logger.error(f"Error generating alerts: {str(e)}")
-    
-    return alerts
+        seasonal_rows = conn.execute(
+            """
+            SELECT season,
+                   ROUND(AVG(temp_mean_c), 2) AS avg_temp_c,
+                   ROUND(MAX(temp_max_c), 2) AS peak_max_temp_c,
+                   ROUND(MIN(temp_min_c), 2) AS lowest_min_temp_c,
+                   ROUND(AVG(rainfall_total_mm), 2) AS avg_seasonal_rainfall_mm,
+                   ROUND(AVG(humidity_mean_pct), 2) AS avg_humidity_pct,
+                   COUNT(*) AS years_recorded
+            FROM historical_weather_seasonal
+            WHERE district_name = ?
+            GROUP BY season
+            ORDER BY CASE season WHEN 'Kharif' THEN 1 WHEN 'Rabi' THEN 2 ELSE 3 END
+            """,
+            (dist["name"],),
+        ).fetchall()
+
+        yearly_rows = conn.execute(
+            """
+            SELECT year,
+                   ROUND(AVG(temp_mean_c), 2) AS avg_temp_c,
+                   ROUND(MAX(temp_max_c), 2) AS max_temp_c,
+                   ROUND(MIN(temp_min_c), 2) AS min_temp_c,
+                   ROUND(SUM(precipitation_mm), 2) AS total_rainfall_mm,
+                   ROUND(AVG(humidity_mean_pct), 2) AS avg_humidity_pct,
+                   SUM(CASE WHEN precipitation_mm >= 20 THEN 1 ELSE 0 END) AS heavy_rain_days,
+                   SUM(CASE WHEN temp_max_c >= 40 THEN 1 ELSE 0 END) AS heatwave_days
+            FROM historical_weather
+            WHERE district_name = ?
+            GROUP BY year
+            ORDER BY year
+            """,
+            (dist["name"],),
+        ).fetchall()
+
+        monthly_query = """
+            SELECT month,
+                   ROUND(AVG(temp_mean_c), 2) AS avg_temp_c,
+                   ROUND(AVG(temp_max_c), 2) AS avg_max_temp_c,
+                   ROUND(AVG(temp_min_c), 2) AS avg_min_temp_c,
+                   ROUND(AVG(precipitation_mm) * 30, 1) AS est_monthly_rainfall_mm,
+                   ROUND(AVG(humidity_mean_pct), 2) AS avg_humidity_pct
+            FROM historical_weather
+            WHERE district_name = ?
+        """
+        params: list[Any] = [dist["name"]]
+        if year is not None:
+            monthly_query += " AND year = ?"
+            params.append(year)
+        if season:
+            monthly_query += " AND LOWER(season) = LOWER(?)"
+            params.append(season)
+        monthly_query += " GROUP BY month ORDER BY month"
+
+        monthly_rows = conn.execute(monthly_query, tuple(params)).fetchall()
+
+        return {
+            "district": dist["name"],
+            "headquarters": dist["headquarters"],
+            "agro_climatic_zone": dist["agro_climatic_zone"],
+            "coverage_period": "2019-01-01 to 2025-12-31",
+            "source": "Open-Meteo Historical Weather Archive (CC BY 4.0)",
+            "seasonal_averages": [dict(r) for r in seasonal_rows],
+            "yearly_trends": [dict(r) for r in yearly_rows],
+            "monthly_climatology": [dict(r) for r in monthly_rows],
+        }
+    finally:
+        conn.close()
+
+
+def get_daily_advisory(district_query: Optional[str] = "Guntur") -> Dict[str, Any]:
+    """Generate actionable daily farming advisory grounded in live/historical AP district weather."""
+    live = get_live_weather_and_forecast(district_query, days=3)
+    if not live.get("live_weather_available"):
+        return {
+            "date": datetime.now(timezone.utc).date().isoformat(),
+            "district": live["district"],
+            "live_weather_available": False,
+            "weather_summary": "Live weather unavailable; refer to seasonal historical averages.",
+            "farming_tasks": ["Verify field moisture manually before irrigation."],
+            "cautions": ["Live Open-Meteo connection unavailable."],
+        }
+
+    temp = live["temperature"]
+    humidity = live["humidity"]
+    rain = live["rainfall"]
+    wind = live["wind_speed"]
+    condition = live["condition"]
+
+    tasks = []
+    cautions = []
+    if rain >= 5 or live.get("rain_chance", 0) >= 60:
+        tasks.extend(["Check field bunds and drainage channels", "Postpone fertilizer top-dressing and spraying"])
+        cautions.extend(["Avoid waterlogging in Blackgram, Chilli, and Cotton fields", "Monitor for fungal leaf spots after rain"])
+    else:
+        tasks.extend(["Good window for scheduled weeding and scouting", "Plan irrigation during early morning or late evening"])
+        if wind < 18:
+            tasks.append("Wind speed suitable for targeted foliar sprays if required")
+        else:
+            cautions.append("Avoid spraying due to moderate/high wind speed")
+
+    if temp >= 36:
+        cautions.append("High temperature: conserve soil moisture with inter-cultivation or mulching")
+    if humidity >= 80:
+        cautions.append("High humidity: inspect leaves for Anthracnose, Powdery Mildew, or Blast")
+
+    return {
+        "date": datetime.now(timezone.utc).date().isoformat(),
+        "district": live["district"],
+        "live_weather_available": True,
+        "weather_summary": f"{condition}, {temp}°C, {humidity}% humidity, wind {wind} km/h",
+        "farming_tasks": tasks,
+        "cautions": cautions,
+    }

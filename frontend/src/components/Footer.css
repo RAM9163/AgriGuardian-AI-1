@@ -70,9 +70,14 @@
   text-align: center;
   color: #78909c;
   display: flex;
-  justify-content: space-between;
+  justify-content: center;
   flex-wrap: wrap;
   gap: 1rem;
+}
+
+.footer-bottom p {
+  margin: 0;
+  color: #90a4ae;
 }
 
 .footer-bottom a {

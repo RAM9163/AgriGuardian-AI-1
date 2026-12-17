@@ -9,17 +9,20 @@ env/
 ENV/
 .venv
 .env
+.keras_cache/
 *.egg-info/
 dist/
 build/
 
-# TensorFlow/ML Models
+# TensorFlow/ML Models (keep trained deployment artifacts in backend/app/ml/models/)
 *.h5
 *.hdf5
 *.ckpt
 *.pb
 *.tflite
-models/
+!backend/app/ml/models/
+!backend/app/ml/models/**
+backend/app/ml/models/**/*.h5
 
 # Dataset (Large files)
 dataset/

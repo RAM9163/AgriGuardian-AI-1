@@ -1,256 +1,184 @@
 import React, { useContext } from "react";
 import { Link } from "react-router-dom";
 import { AuthContext } from "../context/AuthContext";
-import toast from "react-hot-toast";
+import { useDistrict } from "../context/DistrictContext";
+import { useLanguage } from "../context/LanguageContext";
 import "./Home.css";
 
 function Home() {
   const { user } = useContext(AuthContext);
+  const { selectedDistrict } = useDistrict();
+  const { t } = useLanguage();
 
-  // Features data
   const features = [
     {
       id: 1,
-      title: "🌱 Disease Detection",
-      description: "Upload photos of your crops and instantly detect diseases using AI. Get treatment recommendations and prevention tips.",
-      icon: "🔍",
-      color: "#4caf50",
-      link: "/disease-detection",
-      stats: "95% accuracy"
+      title: t("mod_dashboard_title"),
+      description: t("mod_dashboard_desc", { district: selectedDistrict }),
+      icon: "📊",
+      color: "#1b5e20",
+      link: "/dashboard",
+      stats: t("mod_dashboard_stat"),
     },
     {
       id: 2,
-      title: "☀️ Weather Forecast",
-      description: "Get accurate 7-day weather forecasts tailored for farming. Plan irrigation, harvesting, and protection measures.",
-      icon: "🌤️",
-      color: "#2196f3",
-      link: "/weather",
-      stats: "Real-time data"
+      title: t("mod_disease_title"),
+      description: t("mod_disease_desc"),
+      icon: "🔬",
+      color: "#2e7d32",
+      link: "/disease-detection",
+      stats: t("mod_disease_stat"),
     },
     {
       id: 3,
-      title: "💰 Market Prices",
-      description: "Live market prices for crops across different mandis. Make informed decisions about when and where to sell.",
-      icon: "📈",
-      color: "#ff9800",
-      link: "/market",
-      stats: "1000+ mandis"
+      title: t("mod_crop_title"),
+      description: t("mod_crop_desc"),
+      icon: "🌱",
+      color: "#388e3c",
+      link: "/crop-recommendation",
+      stats: t("mod_crop_stat"),
     },
     {
       id: 4,
-      title: "🤖 AI Advisor",
-      description: "24/7 farming assistant. Ask questions about crops, fertilizers, pests, and get instant expert advice.",
-      icon: "💬",
-      color: "#9c27b0",
+      title: t("mod_soil_title"),
+      description: t("mod_soil_desc"),
+      icon: "🧪",
+      color: "#6d4c41",
+      link: "/soil-analysis",
+      stats: t("mod_soil_stat"),
+    },
+    {
+      id: 5,
+      title: t("mod_weather_title"),
+      description: t("mod_weather_desc", { district: selectedDistrict }),
+      icon: "☀️",
+      color: "#1976d2",
+      link: "/weather",
+      stats: t("mod_weather_stat"),
+    },
+    {
+      id: 6,
+      title: t("mod_market_title"),
+      description: t("mod_market_desc"),
+      icon: "💰",
+      color: "#ef6c00",
+      link: "/market",
+      stats: t("mod_market_stat"),
+    },
+    {
+      id: 7,
+      title: t("mod_advisor_title"),
+      description: t("mod_advisor_desc"),
+      icon: "🤖",
+      color: "#7b1fa2",
       link: "/advisor",
-      stats: "Instant answers"
-    }
+      stats: t("mod_advisor_stat"),
+    },
   ];
-
-  // Handle AI Advisor click
-  const handleAdvisorClick = (e) => {
-    if (!user) {
-      e.preventDefault();
-      toast.error("Please login to access AI Advisor", {
-        icon: "🔒",
-        duration: 3000,
-        position: "top-center"
-      });
-    } else {
-      toast.success("Welcome to KrishiMitra AI 🌾", {
-        icon: "👋",
-        duration: 2000
-      });
-    }
-  };
-
-  // Handle feature click (for features that might require login)
-  const handleFeatureClick = (e, featureName, requiresAuth = false) => {
-    if (requiresAuth && !user) {
-      e.preventDefault();
-      toast.error(`Please login to access ${featureName}`, {
-        icon: "🔒",
-        duration: 3000
-      });
-    }
-  };
 
   return (
     <div className="home-page">
-
-      {/* ===== HERO SECTION ===== */}
       <section className="hero-section">
         <div className="hero-content">
+          <div className="hero-badge">{t("hero_badge")}</div>
           <h1 className="hero-title">
-            <span className="hero-title-main">KrishiMitra AI</span>
-            <span className="hero-title-sub">Your Intelligent Farming Assistant</span>
+            <span className="hero-title-main">AgriGuardian AI</span>
+            <span className="hero-title-sub">{t("hero_sub")}</span>
           </h1>
 
-          <p className="hero-description">
-            Empowering farmers with AI-driven insights for disease detection, 
-            weather forecasting, market prices, and expert advice — all in one place.
-          </p>
+          <p className="hero-description">{t("hero_desc")}</p>
 
           <div className="hero-buttons">
-            <Link
-              to="/advisor"
-              className="btn btn-primary"
-              onClick={handleAdvisorClick}
-            >
-              🤖 Ask AI Advisor
+            {!user && (
+              <>
+                <Link to="/register" className="btn btn-primary">
+                  {t("hero_signup")}
+                </Link>
+                <Link to="/login" className="btn btn-outline">
+                  🔑 {t("auth_login")}
+                </Link>
+              </>
+            )}
+            <Link to="/dashboard" className={user ? "btn btn-primary" : "btn btn-secondary"}>
+              {t("hero_dashboard", { district: selectedDistrict })}
             </Link>
-
-            <Link
-              to="/weather"
-              className="btn btn-secondary"
-            >
-              ☀️ Check Weather
-            </Link>
+            {user && (
+              <Link to="/disease-detection" className="btn btn-secondary">
+                {t("hero_scan")}
+              </Link>
+            )}
           </div>
 
-          {/* Stats Banner */}
           <div className="stats-banner">
             <div className="stat-item">
-              <span className="stat-number">10K+</span>
-              <span className="stat-label">Happy Farmers</span>
+              <span className="stat-number">26</span>
+              <span className="stat-label">{t("stat_districts")}</span>
             </div>
             <div className="stat-item">
-              <span className="stat-number">50K+</span>
-              <span className="stat-label">Diseases Detected</span>
+              <span className="stat-number">7 Years</span>
+              <span className="stat-label">{t("stat_weather")}</span>
             </div>
             <div className="stat-item">
-              <span className="stat-number">95%</span>
-              <span className="stat-label">Accuracy Rate</span>
+              <span className="stat-number">15+ Crops</span>
+              <span className="stat-label">{t("stat_crops")}</span>
             </div>
           </div>
         </div>
 
         <div className="hero-image">
           <div className="farming-illustration">
-            <span>🌾</span>
-            <span>🌱</span>
-            <span>🌽</span>
+            <div className="illustration-ring">
+              <div className="illustration-tile"><span>🌾</span><small>Paddy &amp; Millets</small></div>
+              <div className="illustration-tile"><span>🔬</span><small>Leaf AI Scan</small></div>
+              <div className="illustration-tile"><span>🧪</span><small>Soil Health</small></div>
+              <div className="illustration-tile"><span>☀️</span><small>Live Weather</small></div>
+            </div>
           </div>
         </div>
       </section>
 
-      {/* ===== FEATURES SECTION ===== */}
       <section className="features-section">
         <div className="section-header">
-          <h2>Our Features</h2>
-          <p>Everything you need to manage your farm efficiently</p>
+          <h2>{t("home_modules_title")}</h2>
+          <p>{t("home_modules_sub")} <strong>{selectedDistrict}, Andhra Pradesh</strong></p>
         </div>
 
         <div className="features-grid">
           {features.map((feature) => (
-            <Link
-              to={feature.link}
-              key={feature.id}
-              className="feature-card-link"
-              onClick={(e) => handleFeatureClick(e, feature.title, feature.link === "/advisor")}
-            >
-              <div className="feature-card" style={{ borderTop: `4px solid ${feature.color}` }}>
-                <div className="feature-icon" style={{ backgroundColor: feature.color + '20' }}>
-                  <span>{feature.icon}</span>
+            <Link to={feature.link} key={feature.id} className="feature-card-link">
+              <article className="feature-card" style={{ borderTop: `4px solid ${feature.color}` }}>
+                <div
+                  className="feature-icon"
+                  style={{ backgroundColor: `${feature.color}18`, color: feature.color }}
+                >
+                  <span aria-hidden="true">{feature.icon}</span>
                 </div>
                 <h3>{feature.title}</h3>
                 <p>{feature.description}</p>
                 <div className="feature-footer">
                   <span className="feature-stats">{feature.stats}</span>
-                  <span className="feature-arrow">→</span>
+                  <span className="feature-arrow" aria-hidden="true">→</span>
                 </div>
-              </div>
+              </article>
             </Link>
           ))}
         </div>
       </section>
 
-      {/* ===== HOW IT WORKS SECTION ===== */}
-      <section className="how-it-works">
-        <div className="section-header">
-          <h2>How It Works</h2>
-          <p>Three simple steps to smarter farming</p>
-        </div>
-
-        <div className="steps-container">
-          <div className="step-item">
-            <div className="step-number">1</div>
-            <h3>Upload or Ask</h3>
-            <p>Upload a photo of your crop or type your farming question</p>
-          </div>
-          <div className="step-item">
-            <div className="step-number">2</div>
-            <h3>AI Analysis</h3>
-            <p>Our advanced AI analyzes your input using the latest models</p>
-          </div>
-          <div className="step-item">
-            <div className="step-number">3</div>
-            <h3>Get Results</h3>
-            <p>Receive instant recommendations, treatments, and solutions</p>
-          </div>
-        </div>
-      </section>
-
-      {/* ===== TESTIMONIALS SECTION ===== */}
-      <section className="testimonials-section">
-        <div className="section-header">
-          <h2>What Farmers Say</h2>
-          <p>Trusted by thousands of farmers across India</p>
-        </div>
-
-        <div className="testimonials-grid">
-          <div className="testimonial-card">
-            <div className="testimonial-rating">⭐⭐⭐⭐⭐</div>
-            <p className="testimonial-content">
-              "KrishiMitra AI helped me detect wheat rust early. Saved my entire crop from destruction!"
-            </p>
-            <div className="testimonial-author">
-              <strong>Rajesh Kumar</strong>
-              <span>Wheat Farmer, Punjab</span>
-            </div>
-          </div>
-
-          <div className="testimonial-card">
-            <div className="testimonial-rating">⭐⭐⭐⭐⭐</div>
-            <p className="testimonial-content">
-              "The weather forecast feature is very accurate. Helped me plan my irrigation perfectly during dry spell."
-            </p>
-            <div className="testimonial-author">
-              <strong>Lakshmi Devi</strong>
-              <span>Vegetable Farmer, Tamil Nadu</span>
-            </div>
-          </div>
-
-          <div className="testimonial-card">
-            <div className="testimonial-rating">⭐⭐⭐⭐</div>
-            <p className="testimonial-content">
-              "Market prices helped me get 20% more profit by choosing the right mandi to sell my tomatoes."
-            </p>
-            <div className="testimonial-author">
-              <strong>Mohammad Ali</strong>
-              <span>Tomato Farmer, Uttar Pradesh</span>
-            </div>
-          </div>
-        </div>
-      </section>
-
-      {/* ===== CALL TO ACTION SECTION ===== */}
       <section className="cta-section">
         <div className="cta-content">
-          <h2>Ready to transform your farming?</h2>
-          <p>Join thousands of farmers who are already using KrishiMitra AI to grow better</p>
-          
-          {user ? (
+          <h2>{t("home_cta_title", { district: selectedDistrict })}</h2>
+          <p>{t("home_cta_sub")}</p>
+          <div className="cta-actions">
+            {!user && (
+              <Link to="/register" className="btn btn-secondary btn-large">
+                {t("home_cta_account")}
+              </Link>
+            )}
             <Link to="/dashboard" className="btn btn-primary btn-large">
-              Go to Dashboard
+              {user ? t("hero_dashboard", { district: selectedDistrict }) : t("home_cta_explore")}
             </Link>
-          ) : (
-            <Link to="/signup" className="btn btn-primary btn-large">
-              Start Using KrishiMitra AI Free
-            </Link>
-          )}
-          
-          <p className="cta-note">✓ No credit card required ✓ Free for farmers ✓ 24/7 Support</p>
+          </div>
         </div>
       </section>
     </div>

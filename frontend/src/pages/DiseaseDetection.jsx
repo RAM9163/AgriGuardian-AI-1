@@ -1,126 +1,195 @@
-// Disease detection page
-import React, { useState, useRef } from "react";
+import React, { useEffect, useRef, useState } from "react";
 import toast from "react-hot-toast";
 import "./DiseaseDetection.css";
+import { detectDisease } from "../api/diseaseAPI";
+import { useLanguage } from "../context/LanguageContext";
+import { SpeakButton } from "../components/VoiceControls";
 
 function DiseaseDetection() {
+  const { language, t, translateDynamic } = useLanguage();
   const [image, setImage] = useState(null);
   const [preview, setPreview] = useState(null);
   const [result, setResult] = useState(null);
+  const [translatedResult, setTranslatedResult] = useState(null);
+  const [translating, setTranslating] = useState(false);
   const [loading, setLoading] = useState(false);
   const [cropType, setCropType] = useState("");
   const fileInputRef = useRef(null);
 
-  const supportedCrops = ["Tomato", "Potato", "Rice", "Wheat", "Corn"];
+  const supportedCrops = ["Blackgram"];
 
-  const handleImageChange = (e) => {
-    const file = e.target.files[0];
-    
+  useEffect(() => {
+    return () => {
+      if (preview) {
+        URL.revokeObjectURL(preview);
+      }
+    };
+  }, [preview]);
+
+  const setSelectedFile = (file) => {
     if (!file) return;
-
-    // Validate file type
     if (!file.type.startsWith("image/")) {
       toast.error("Please upload a valid image file");
       return;
     }
-
-    // Validate file size (max 5MB)
     if (file.size > 5 * 1024 * 1024) {
       toast.error("Image size should be less than 5MB");
       return;
     }
-
+    if (preview) {
+      URL.revokeObjectURL(preview);
+    }
     setImage(file);
     setPreview(URL.createObjectURL(file));
-    setResult(null); // Clear previous results
+    setResult(null);
+    setTranslatedResult(null);
   };
 
-  const handleDetect = () => {
+  const handleImageChange = (e) => {
+    setSelectedFile(e.target.files[0]);
+  };
+
+  const handleDetect = async () => {
     if (!image) {
       toast.error("Please upload a leaf image");
       return;
     }
 
     setLoading(true);
+    setResult(null);
+    setTranslatedResult(null);
 
-    // Simulate API call
-    setTimeout(() => {
-      // Temporary AI result (frontend demo)
-      const fakeResult = {
-        disease: "Leaf Blight",
-        scientific_name: "Phytophthora infestans",
-        confidence: "92",
-        severity: "Moderate",
-        treatment: {
-          chemical: "Spray copper fungicide (Mancozeb) once every 7 days",
-          organic: "Apply neem oil spray or garlic extract",
-          prevention: "Ensure proper air circulation, avoid overhead watering"
-        },
-        symptoms: [
-          "Dark lesions on leaves",
-          "Yellowing around spots",
-          "White fungal growth in humid conditions"
-        ]
-      };
-
-      setResult(fakeResult);
+    try {
+      const response = await detectDisease(image, cropType || "unknown");
+      if (response.success === false || response.error) {
+        throw new Error(response.message || response.error || "Disease detection failed");
+      }
+      setResult(response);
+      if (language !== "en" && response.detection) {
+        translateResultView(response, language);
+      }
+      if (response.is_unknown_or_unsupported) {
+        toast("Could not confirm a supported crop leaf. Please upload a clear close-up photo.", { icon: "⚠️" });
+      } else {
+        toast.success("Leaf disease analysis completed!");
+      }
+    } catch (error) {
+      console.error("Disease detection error:", error);
+      const message =
+        error.response?.data?.detail ||
+        error.response?.data?.message ||
+        error.message ||
+        "Unable to analyze the image";
+      toast.error(message);
+    } finally {
       setLoading(false);
-      toast.success("✅ Disease analysis completed!");
-    }, 2000);
+    }
   };
 
   const handleReset = () => {
+    if (preview) {
+      URL.revokeObjectURL(preview);
+    }
     setImage(null);
     setPreview(null);
     setResult(null);
+    setTranslatedResult(null);
     setCropType("");
     if (fileInputRef.current) {
       fileInputRef.current.value = "";
     }
   };
 
-  const handleDragOver = (e) => {
-    e.preventDefault();
-  };
+  const handleDragOver = (e) => e.preventDefault();
 
   const handleDrop = (e) => {
     e.preventDefault();
-    const file = e.dataTransfer.files[0];
-    if (file && file.type.startsWith("image/")) {
-      setImage(file);
-      setPreview(URL.createObjectURL(file));
-    } else {
-      toast.error("Please drop a valid image file");
+    setSelectedFile(e.dataTransfer.files[0]);
+  };
+
+  const getConfidenceColor = (pct) => {
+    if (pct >= 85) return "#2e7d32";
+    if (pct >= 65) return "#ef6c00";
+    return "#d32f2f";
+  };
+
+  const translateResultView = async (resObj, targetLang = language) => {
+    if (!resObj?.detection || targetLang === "en") {
+      setTranslatedResult(null);
+      return;
+    }
+    setTranslating(true);
+    try {
+      const d = resObj.detection;
+      const tr = resObj.treatment || {};
+      const symptoms = d.symptoms || [];
+      const fields = [
+        d.disease || "",
+        tr.chemical || "",
+        tr.organic || "",
+        tr.prevention || "",
+        resObj.disclaimer || "",
+        ...symptoms,
+      ];
+      const out = await translateDynamic(fields, targetLang);
+      setTranslatedResult({
+        disease: out[0],
+        chemical: out[1],
+        organic: out[2],
+        prevention: out[3],
+        disclaimer: out[4],
+        symptoms: out.slice(5),
+      });
+    } catch {
+      // keep English if translation service is unavailable
+    } finally {
+      setTranslating(false);
     }
   };
 
-  // Get confidence color
-  const getConfidenceColor = (confidence) => {
-    const num = parseInt(confidence);
-    if (num >= 85) return "#4caf50";
-    if (num >= 70) return "#ff9800";
-    return "#f44336";
-  };
+  useEffect(() => {
+    if (!result) return;
+    if (language === "en") {
+      setTranslatedResult(null);
+    } else {
+      translateResultView(result, language);
+    }
+  }, [language]);
+
+  const detection = result?.detection;
+  const treatment = result?.treatment;
+  const displayDisease = translatedResult?.disease || detection?.disease;
+  const displaySymptoms = translatedResult?.symptoms || detection?.symptoms || [];
+  const displayTreatment = treatment
+    ? {
+        chemical: translatedResult?.chemical || treatment.chemical,
+        organic: translatedResult?.organic || treatment.organic,
+        prevention: translatedResult?.prevention || treatment.prevention,
+      }
+    : null;
+  const displayDisclaimer = translatedResult?.disclaimer || result?.disclaimer;
+  const confidencePct = detection?.confidence_pct ?? Math.round((detection?.confidence || 0) * 100);
+  const spokenSummary = detection
+    ? `${displayDisease}. ${displaySymptoms.join(". ")}. ${
+        displayTreatment
+          ? `Chemical: ${displayTreatment.chemical}. Organic: ${displayTreatment.organic}. Prevention: ${displayTreatment.prevention}`
+          : ""
+      }`
+    : "";
 
   return (
     <div className="disease-page">
-
-      {/* Header */}
       <div className="disease-header">
-        <h1>🌿 Crop Disease Detection</h1>
-        <p>Upload a photo of your crop leaf to instantly detect diseases</p>
+        <h1>{t("dis_title")}</h1>
+        <p>{t("dis_sub")}</p>
       </div>
 
-      {/* Main Container */}
       <div className="disease-container">
-        
-        {/* Left Column - Upload Section */}
         <div className="upload-card">
-          <h2>📸 Upload Leaf Image</h2>
+          <h2>{t("dis_upload")}</h2>
 
-          {/* Upload Area */}
           <div
-            className={`upload-area ${preview ? 'has-image' : ''}`}
+            className={`upload-area ${preview ? "has-image" : ""}`}
             onClick={() => fileInputRef.current?.click()}
             onDragOver={handleDragOver}
             onDrop={handleDrop}
@@ -130,8 +199,8 @@ function DiseaseDetection() {
             ) : (
               <div className="upload-placeholder">
                 <span className="upload-icon">📤</span>
-                <p>Click to upload or drag & drop</p>
-                <p className="upload-hint">PNG, JPG up to 5MB</p>
+                <p>{t("dis_drop")}</p>
+                <p className="upload-hint">JPG, PNG, WEBP, BMP up to 5MB</p>
               </div>
             )}
             <input
@@ -143,7 +212,6 @@ function DiseaseDetection() {
             />
           </div>
 
-          {/* Crop Type Selector */}
           <div className="crop-selector">
             <label htmlFor="cropType">Select Crop (Optional)</label>
             <select
@@ -153,28 +221,20 @@ function DiseaseDetection() {
               className="crop-select"
               disabled={loading}
             >
-              <option value="">-- Select crop for better accuracy --</option>
-              {supportedCrops.map(crop => (
+              <option value="">-- Auto-detect Crop --</option>
+              {supportedCrops.map((crop) => (
                 <option key={crop} value={crop}>{crop}</option>
               ))}
             </select>
           </div>
 
-          {/* Action Buttons */}
           <div className="action-buttons">
             <button
               onClick={handleDetect}
               className="btn btn-primary detect-btn"
               disabled={!image || loading}
             >
-              {loading ? (
-                <>
-                  <span className="spinner-small"></span>
-                  Analyzing...
-                </>
-              ) : (
-                "🔍 Detect Disease"
-              )}
+              {loading ? t("dis_detecting") : t("dis_detect")}
             </button>
 
             {preview && (
@@ -183,30 +243,26 @@ function DiseaseDetection() {
                 className="btn btn-outline reset-btn"
                 disabled={loading}
               >
-                🔄 Reset
+                {t("dis_reset")}
               </button>
             )}
           </div>
 
-          {/* Tips */}
           <div className="upload-tips">
-            <h4>📋 Tips for best results:</h4>
+            <h4>📋 Supported Crops &amp; Photo Tips:</h4>
             <ul>
-              <li>Take photo in good lighting</li>
-              <li>Focus on affected area</li>
-              <li>Include healthy part for comparison</li>
-              <li>Avoid blurry or dark images</li>
+              <li>Supported Blackgram conditions: Anthracnose, Leaf Crinkle, Powdery Mildew, Yellow Mosaic, and Healthy</li>
+              <li>Non-leaf or unclear photos are automatically flagged so you can retake a clearer shot</li>
+              <li>Take the photo in bright natural daylight focusing on a single leaf</li>
             </ul>
           </div>
         </div>
 
-        {/* Right Column - Results Section */}
         <div className="results-card">
           {loading && (
             <div className="loading-container">
               <div className="spinner"></div>
-              <p>AI is analyzing your image...</p>
-              <p className="loading-sub">This may take a few seconds</p>
+              <p>Analyzing your leaf image...</p>
             </div>
           )}
 
@@ -214,91 +270,124 @@ function DiseaseDetection() {
             <div className="empty-state">
               <div className="empty-icon">🌱</div>
               <h3>No analysis yet</h3>
-              <p>Upload a leaf image to detect diseases</p>
+              <p>Upload a leaf photo on the left to inspect crop health and view remedies</p>
             </div>
           )}
 
-          {!loading && result && (
+          {!loading && result && detection && (
             <div className="result-card">
               <div className="result-header">
-                <h3>🔍 Analysis Result</h3>
+                <h3>
+                  {result.is_unknown_or_unsupported
+                    ? "⚠️ Unconfirmed / Unsupported Image"
+                    : "🔍 Diagnosis Result"}
+                </h3>
+                <div style={{ display: "flex", gap: "0.45rem", alignItems: "center" }}>
+                  {translating && <span style={{ fontSize: "0.8rem", color: "#546e7a" }}>{t("translating")}</span>}
+                  <SpeakButton text={spokenSummary} compact />
+                </div>
               </div>
 
-              {/* Disease Name */}
+              {result.warning && (
+                <div
+                  style={{
+                    background: "#fff8e1",
+                    borderLeft: "4px solid #f57c00",
+                    padding: "0.75rem",
+                    borderRadius: "8px",
+                    marginBottom: "1rem",
+                    color: "#7c2d12",
+                    fontSize: "0.9rem",
+                  }}
+                >
+                  <strong>Notice:</strong>{" "}
+                  {result.is_unknown_or_unsupported
+                    ? "The uploaded photo could not be confidently matched to a supported crop leaf. Please retake a clear close-up in daylight."
+                    : result.warning}
+                </div>
+              )}
+
               <div className="disease-name">
-                <h2>{result.disease}</h2>
-                <p className="scientific-name">{result.scientific_name}</p>
+                <h2>{displayDisease}</h2>
+                {detection.scientific_name && !result.is_unknown_or_unsupported && (
+                  <p className="scientific-name">{detection.scientific_name}</p>
+                )}
               </div>
 
-              {/* Confidence Meter */}
               <div className="confidence-meter">
                 <div className="confidence-label">
-                  <span>Confidence</span>
-                  <span style={{ color: getConfidenceColor(result.confidence) }}>
-                    {result.confidence}%
+                  <span>Diagnosis Confidence</span>
+                  <span style={{ color: getConfidenceColor(confidencePct) }}>
+                    {confidencePct}%
                   </span>
                 </div>
                 <div className="progress-bar">
                   <div
                     className="progress-fill"
                     style={{
-                      width: `${result.confidence}%`,
-                      backgroundColor: getConfidenceColor(result.confidence)
+                      width: `${confidencePct}%`,
+                      backgroundColor: getConfidenceColor(confidencePct),
                     }}
                   ></div>
                 </div>
               </div>
 
-              {/* Severity */}
               <div className="severity-badge">
                 <span className="severity-label">Severity:</span>
-                <span className={`severity-value ${result.severity.toLowerCase()}`}>
-                  {result.severity}
+                <span className={`severity-value ${(detection.severity || "unknown").toLowerCase()}`}>
+                  {detection.severity}
                 </span>
               </div>
 
-              {/* Symptoms */}
-              <div className="symptoms-section">
-                <h4>⚠️ Common Symptoms</h4>
-                <ul className="symptoms-list">
-                  {result.symptoms.map((symptom, index) => (
-                    <li key={index}>{symptom}</li>
-                  ))}
-                </ul>
-              </div>
+              {displaySymptoms.length > 0 && (
+                <div className="symptoms-section">
+                  <h4>⚠️ Key Symptoms</h4>
+                  <ul className="symptoms-list">
+                    {displaySymptoms.map((symptom, index) => (
+                      <li key={index}>{symptom}</li>
+                    ))}
+                  </ul>
+                </div>
+              )}
 
-              {/* Treatment */}
-              <div className="treatment-section">
-                <h4>💊 Treatment Recommendations</h4>
-                
-                <div className="treatment-item chemical">
-                  <span className="treatment-icon">🧪</span>
-                  <div>
-                    <strong>Chemical:</strong>
-                    <p>{result.treatment.chemical}</p>
+              {displayTreatment && (
+                <div className="treatment-section">
+                  <h4>💊 Management &amp; Treatment</h4>
+                  <div className="treatment-item chemical">
+                    <span className="treatment-icon">🧪</span>
+                    <div>
+                      <strong>Chemical:</strong>
+                      <p>{displayTreatment.chemical}</p>
+                    </div>
+                  </div>
+                  <div className="treatment-item organic">
+                    <span className="treatment-icon">🌱</span>
+                    <div>
+                      <strong>Organic / Bio:</strong>
+                      <p>{displayTreatment.organic}</p>
+                    </div>
+                  </div>
+                  <div className="treatment-item prevention">
+                    <span className="treatment-icon">🛡️</span>
+                    <div>
+                      <strong>Prevention:</strong>
+                      <p>{displayTreatment.prevention}</p>
+                    </div>
                   </div>
                 </div>
+              )}
 
-                <div className="treatment-item organic">
-                  <span className="treatment-icon">🌱</span>
-                  <div>
-                    <strong>Organic:</strong>
-                    <p>{result.treatment.organic}</p>
-                  </div>
+              {!result.is_unknown_or_unsupported && detection.alternatives?.length > 0 && (
+                <div style={{ marginTop: "0.9rem", fontSize: "0.88rem", color: "#546e7a" }}>
+                  <strong>Other possibilities:</strong>{" "}
+                  {detection.alternatives
+                    .map((a) => `${a.disease} (${Math.round(a.confidence * 100)}%)`)
+                    .join(" • ")}
                 </div>
+              )}
 
-                <div className="treatment-item prevention">
-                  <span className="treatment-icon">🛡️</span>
-                  <div>
-                    <strong>Prevention:</strong>
-                    <p>{result.treatment.prevention}</p>
-                  </div>
-                </div>
-              </div>
-
-              {/* Disclaimer */}
               <div className="disclaimer">
-                <p>⚠️ AI-powered analysis. Consult local expert for confirmation.</p>
+                <p>⚠️ {displayDisclaimer}</p>
               </div>
             </div>
           )}

@@ -8,63 +8,50 @@ function Footer() {
   return (
     <footer className="footer">
       <div className="footer-container">
-        
-        {/* About Section */}
         <div className="footer-section">
-          <h3>🌾 KrishiMitra AI</h3>
+          <h3>🌾 AgriGuardian AI</h3>
           <p>
-            Empowering farmers with AI-driven insights for smarter farming. 
-            Disease detection, weather forecasts, market prices, and expert advice.
+            An Integrated AI-Based Decision Support System for Smart and Precision Agriculture
+            designed for farmers across all 26 districts of Andhra Pradesh.
           </p>
         </div>
 
-        {/* Quick Links */}
         <div className="footer-section">
-          <h4>Quick Links</h4>
+          <h4>Modules</h4>
           <ul>
-            <li><Link to="/">Home</Link></li>
-            <li><Link to="/disease-detection">Disease Detection</Link></li>
-            <li><Link to="/weather">Weather Forecast</Link></li>
-            <li><Link to="/market">Market Prices</Link></li>
-            <li><Link to="/advisor">AI Advisor</Link></li>
+            <li><Link to="/dashboard">Farmer Dashboard</Link></li>
+            <li><Link to="/disease-detection">Plant Disease Detection</Link></li>
+            <li><Link to="/crop-recommendation">Crop Recommendation</Link></li>
+            <li><Link to="/soil-analysis">Soil Analysis</Link></li>
+            <li><Link to="/weather">Weather &amp; Climate</Link></li>
+            <li><Link to="/market">AP Mandi Prices</Link></li>
+            <li><Link to="/advisor">AI Farming Assistant</Link></li>
           </ul>
         </div>
 
-        {/* Resources */}
         <div className="footer-section">
-          <h4>Resources</h4>
+          <h4>Agricultural Coverage</h4>
           <ul>
-            <li><a href="#">Farming Tips</a></li>
-            <li><a href="#">Crop Calendar</a></li>
-            <li><a href="#">Government Schemes</a></li>
-            <li><a href="#">Training Videos</a></li>
+            <li>Plant Leaf Health &amp; Remedies</li>
+            <li>Seasonal Crop Suitability</li>
+            <li>Soil Health Card (SHC) Standards</li>
+            <li>APMC Mandi &amp; GoI MSP Rates</li>
+            <li>7-Day Forecast &amp; Rainfall Trends</li>
           </ul>
         </div>
 
-        {/* Contact */}
         <div className="footer-section">
-          <h4>Contact Us</h4>
+          <h4>Region Scope</h4>
           <ul>
-            <li>📞 +91 12345 67890</li>
-            <li>📧 help@krishimitra.ai</li>
-            <li>🌐 www.krishimitra.ai</li>
+            <li>State: Andhra Pradesh, India</li>
+            <li>Coverage: All 26 Districts</li>
+            <li>Guidance: ANGRAU &amp; ICAR Practices</li>
           </ul>
-          <div className="social-links">
-            <a href="#" title="Facebook">📘</a>
-            <a href="#" title="Twitter">🐦</a>
-            <a href="#" title="Instagram">📷</a>
-            <a href="#" title="YouTube">▶️</a>
-          </div>
         </div>
       </div>
 
-      {/* Copyright */}
       <div className="footer-bottom">
-        <p>&copy; {currentYear} KrishiMitra AI. All rights reserved.</p>
-        <p>
-          <Link to="/privacy">Privacy Policy</Link> | 
-          <Link to="/terms">Terms of Use</Link>
-        </p>
+        <p>&copy; {currentYear} AgriGuardian AI — Smart Agriculture Decision Support System (Andhra Pradesh).</p>
       </div>
     </footer>
   );

@@ -1,61 +1,64 @@
-import tensorflow as tf
-import numpy as np
-from PIL import Image
 import json
-import os
+from pathlib import Path
 
-print("="*50)
-print("🌿 Testing Plant Disease Detection Model")
-print("="*50)
+import numpy as np
+import tensorflow as tf
+from PIL import Image
+
+PROJECT_ROOT = Path(__file__).resolve().parent.parent
+MODEL_DIR = PROJECT_ROOT / "backend" / "app" / "ml" / "models" / "plant_disease_model"
+
+print("=" * 50)
+print("Testing Plant Disease Detection Model")
+print("=" * 50)
 
 # Load model
-model_path = '../backend/app/ml/models/plant_disease_model/model.h5'
-labels_path = '../backend/app/ml/models/plant_disease_model/labels.json'
+model_path = MODEL_DIR / "model.keras"
+if not model_path.exists():
+    model_path = MODEL_DIR / "model.h5"
+labels_path = MODEL_DIR / "labels.json"
 
-print(f"\n📂 Loading model from: {model_path}")
-model = tf.keras.models.load_model(model_path)
+print(f"\nLoading model from: {model_path}")
+model = tf.keras.models.load_model(str(model_path))
 
-print(f"📂 Loading labels from: {labels_path}")
-with open(labels_path, 'r') as f:
+print(f"Loading labels from: {labels_path}")
+with open(labels_path, "r", encoding="utf-8") as f:
     labels = json.load(f)
 
-print(f"✅ Model loaded successfully!")
-print(f"📊 Number of classes: {len(labels)}")
+print("Model loaded successfully!")
+print(f"Number of classes: {len(labels)}")
+
 
 def predict_image(image_path):
     """Predict disease from an image file"""
-    print(f"\n🔍 Analyzing: {image_path}")
-    
-    # Load and preprocess image
-    img = Image.open(image_path).resize((224, 224))
-    img_array = np.array(img) / 255.0
+    print(f"\nAnalyzing: {image_path}")
+
+    # Load and preprocess image for EfficientNetB2 (260x260 RGB float32 [0, 255])
+    img = Image.open(image_path).convert("RGB").resize((260, 260))
+    img_array = np.asarray(img, dtype=np.float32)
     img_array = np.expand_dims(img_array, axis=0)
-    
+
     # Predict
     predictions = model.predict(img_array, verbose=0)
-    class_idx = np.argmax(predictions[0])
-    confidence = predictions[0][class_idx]
-    
-    print(f"✅ Predicted: {labels[class_idx]}")
-    print(f"📊 Confidence: {confidence:.2%}")
-    
+    class_idx = int(np.argmax(predictions[0]))
+    confidence = float(predictions[0][class_idx])
+    label = labels.get(str(class_idx), f"Class_{class_idx}")
+
+    print(f"Predicted: {label}")
+    print(f"Confidence: {confidence:.2%}")
+
     # Show top 3 predictions
-    print("\n📋 Top 3 predictions:")
+    print("\nTop 3 predictions:")
     top3 = np.argsort(predictions[0])[-3:][::-1]
     for i, idx in enumerate(top3):
-        print(f"   {i+1}. {labels[idx]}: {predictions[0][idx]:.2%}")
-    
-    return labels[class_idx], confidence
+        idx_int = int(idx)
+        print(f"   {i + 1}. {labels.get(str(idx_int), f'Class_{idx_int}')}: {predictions[0][idx_int]:.2%}")
 
-# If you have a test image, uncomment and modify this:
-# test_image = "../dataset/plantdisease/Tomato_Bacterial_spot/sample.jpg"
-# if os.path.exists(test_image):
-#     predict_image(test_image)
-# else:
-#     print("\n⚠️  No test image found. Add a test image path to test.")
+    return label, confidence
 
-print("\n" + "="*50)
-print("✅ Test script ready!")
-print("="*50)
-print("\nTo test with an image, add this line at the end:")
+
+print("\n" + "=" * 50)
+print("Test script ready!")
+print("=" * 50)
+print("\nTo test with an image, call:")
 print('predict_image("path/to/your/test/image.jpg")')

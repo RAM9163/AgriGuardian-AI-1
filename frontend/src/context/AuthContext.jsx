@@ -1,4 +1,5 @@
-import React, { createContext, useState } from "react";
+import React, { createContext, useEffect, useState } from "react";
+import { loginUser, registerUser } from "../api/authAPI";
 
 export const AuthContext = createContext();
 
@@ -6,47 +7,62 @@ export const AuthProvider = ({ children }) => {
   const [user, setUser] = useState(null);
   const [loading, setLoading] = useState(false);
 
-  // Login function
-  const login = (userData) => {
-    setUser(userData);
-    localStorage.setItem("token", "dummy-token");
-    localStorage.setItem("user", JSON.stringify(userData));
+  useEffect(() => {
+    const token = localStorage.getItem("token");
+    const savedUser = localStorage.getItem("user");
+    if (token && savedUser) {
+      try {
+        setUser(JSON.parse(savedUser));
+      } catch {
+        localStorage.removeItem("token");
+        localStorage.removeItem("user");
+      }
+    }
+  }, []);
+
+  const login = async (email, password) => {
+    setLoading(true);
+    try {
+      const data = await loginUser(email, password);
+      localStorage.setItem("token", data.access_token);
+      localStorage.setItem("user", JSON.stringify(data.user));
+      setUser(data.user);
+      return data.user;
+    } finally {
+      setLoading(false);
+    }
   };
 
-  // Logout function
+  const register = async ({ name, email, password, district_name, phone }) => {
+    setLoading(true);
+    try {
+      const data = await registerUser({ name, email, password, district_name, phone });
+      localStorage.setItem("token", data.access_token);
+      localStorage.setItem("user", JSON.stringify(data.user));
+      setUser(data.user);
+      return data.user;
+    } finally {
+      setLoading(false);
+    }
+  };
+
   const logout = () => {
     setUser(null);
     localStorage.removeItem("token");
     localStorage.removeItem("user");
   };
 
-  // Register function
-  const register = (userData) => {
-    // In a real app, you'd call an API here
-    console.log("Registering user:", userData);
-    // For demo, we'll just log them in
-    login(userData);
-  };
-
-  // Check for existing session on mount
-  React.useEffect(() => {
-    const token = localStorage.getItem("token");
-    const savedUser = localStorage.getItem("user");
-    
-    if (token && savedUser) {
-      setUser(JSON.parse(savedUser));
-    }
-  }, []);
-
   return (
-    <AuthContext.Provider value={{ 
-      user, 
-      loading, 
-      login, 
-      logout, 
-      register,
-      isAuthenticated: !!user 
-    }}>
+    <AuthContext.Provider
+      value={{
+        user,
+        loading,
+        login,
+        logout,
+        register,
+        isAuthenticated: !!user,
+      }}
+    >
       {children}
     </AuthContext.Provider>
   );

@@ -1,26 +1,42 @@
-import tensorflow as tf
-import numpy as np
-from PIL import Image
 import json
+from pathlib import Path
 
-# Load model
-model = tf.keras.models.load_model('../backend/app/ml/models/plant_disease_model/model.h5')
+import numpy as np
+import tensorflow as tf
+from PIL import Image
 
-with open('../backend/app/ml/models/plant_disease_model/labels.json', 'r') as f:
+PROJECT_ROOT = Path(__file__).resolve().parent.parent
+MODEL_DIR = PROJECT_ROOT / "backend" / "app" / "ml" / "models" / "plant_disease_model"
+
+# Load model and labels
+model_path = MODEL_DIR / "model.keras"
+if not model_path.exists():
+    model_path = MODEL_DIR / "model.h5"
+
+model = tf.keras.models.load_model(str(model_path))
+
+with open(MODEL_DIR / "labels.json", "r", encoding="utf-8") as f:
     labels = json.load(f)
+
 
 def predict_image(image_path):
     print(f"Analyzing: {image_path}")
-    img = Image.open(image_path).resize((224, 224))
-    img_array = np.array(img) / 255.0
+    img = Image.open(image_path).convert("RGB").resize((260, 260))
+    img_array = np.asarray(img, dtype=np.float32)
     img_array = np.expand_dims(img_array, axis=0)
-    
+
     predictions = model.predict(img_array, verbose=0)
-    class_idx = np.argmax(predictions[0])
-    confidence = predictions[0][class_idx]
-    
-    print(f"Predicted: {labels[class_idx]}")
+    class_idx = int(np.argmax(predictions[0]))
+    confidence = float(predictions[0][class_idx])
+
+    print(f"Predicted: {labels.get(str(class_idx), f'Class_{class_idx}')}")
     print(f"Confidence: {confidence:.2%}")
 
-# Test with first image
-predict_image(r"D:\krishimitra-ai\dataset\plantdisease\Pepper__bell___Bacterial_spot\0022d6b7-d47c-4ee2-ae9a-392a53f48647___JR_B.Spot 8964.JPG")
+
+if __name__ == "__main__":
+    sample_dir = PROJECT_ROOT / "dataset" / "andhra_pradesh" / "plant_disease" / "blackgram" / "BPLD Dataset"
+    sample_img = next(sample_dir.rglob("*.jpg"), None) if sample_dir.exists() else None
+    if sample_img:
+        predict_image(str(sample_img))
+    else:
+        print("No sample image found. Pass an image path to predict_image(path).")
